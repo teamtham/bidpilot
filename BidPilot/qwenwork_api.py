@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS qwenwork_drive_files (
 """
 
 
+def _use_curl():
+    # QwenWork's gateway can answer urllib with an HTML page; system curl gets
+    # the JSON. macOS always uses curl; a hosted Linux server opts in.
+    return sys.platform == 'darwin' or os.environ.get('BIDPILOT_QWENWORK_CURL') == '1'
+
+
 class APIError(ValueError):
     pass
 
@@ -113,7 +119,7 @@ class Client:
 
     def _token_request(self, fields):
         url = self._discover()['token_endpoint']
-        if self.oauth_base != OAUTH_BASE or sys.platform != 'darwin':
+        if self.oauth_base != OAUTH_BASE or not _use_curl():
             return self._http(url, 'POST', fields, form=True)
 
         # Send one-time codes and refresh tokens via stdin; never replay the POST.
@@ -230,7 +236,7 @@ class Client:
             return value['access_token']
 
     def api(self, path, method='GET', data=None, headers=None):
-        if self.api_base != API_BASE or sys.platform != 'darwin':
+        if self.api_base != API_BASE or not _use_curl():
             if headers:
                 return self._http(self.api_base + path, method, data, self.access_token(), headers=headers)
             return self._http(self.api_base + path, method, data, self.access_token())
@@ -267,7 +273,7 @@ class Client:
         """PUT raw upload bytes with exactly the server-issued headers."""
         if not isinstance(url, str) or not url.startswith('https://'):
             raise APIError('invalid_upload_url')
-        if sys.platform != 'darwin':
+        if not _use_curl():
             return self._http(url, 'PUT', payload, headers=headers, timeout=120)
         fd, name = tempfile.mkstemp(prefix='.qwenwork-upload-')
         try:

@@ -12,6 +12,7 @@ export BIDPILOT_DB="${BIDPILOT_DB:-$DATA/bidpilot.db}"
 export BIDPILOT_OWNER_TOKEN_FILE="${BIDPILOT_OWNER_TOKEN_FILE:-$DATA/owner_token}"
 export BIDPILOT_QWENWORK_TOKEN_FILE="${BIDPILOT_QWENWORK_TOKEN_FILE:-$DATA/qwenwork_oauth.json}"
 export BIDPILOT_QWENWORK_EVENT_RUNTIME="${BIDPILOT_QWENWORK_EVENT_RUNTIME:-1}"
+export BIDPILOT_QWENWORK_CURL="${BIDPILOT_QWENWORK_CURL:-1}"
 export BIDPILOT_STUDIO_ASSISTANT="${BIDPILOT_STUDIO_ASSISTANT:-gemini}"
 export BIDPILOT_EMBED_ORIGIN="${BIDPILOT_EMBED_ORIGIN:-https://alex-studio.geo.hashmeta.tech}"
 # Railway gives the service's own address; use it unless one is set.
