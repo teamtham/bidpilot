@@ -1,0 +1,26 @@
+[
+ {
+  "sha256": "7aa9b8dca63aa612bdb9743fce8d1b489c8929b7708996a35645e623d3e6e629",
+  "drive_path": "/bidpilot/portfolio/clips/7aa9b8dca63aa612/bakery.mp4",
+  "file_id": "631b2e31-32d3-4166-86f1-5dc55fe35280",
+  "uploaded_at": 1795359787.426843
+ },
+ {
+  "sha256": "f4c19ed6d9e52c70cb3373fbe40dc0cc131670e3be174af8168635d5b67edce7",
+  "drive_path": "/bidpilot/portfolio/clips/f4c19ed6d9e52c70/cafe.mp4",
+  "file_id": "5d61c301-a86f-4ba9-909b-a0dc825deec7",
+  "uploaded_at": 1795359788.1876962
+ },
+ {
+  "sha256": "1f9c753d63135222fb37dee15b8455f1cffe262ad04bfb1e6640c9ae19843fb9",
+  "drive_path": "/bidpilot/portfolio/clips/1f9c753d63135222/motion.mp4",
+  "file_id": "27597da2-df54-4484-82ad-ab8a8abd75dc",
+  "uploaded_at": 1795359788.721262
+ },
+ {
+  "sha256": "59440c25e593f0f9cca9b8e6fabce66ff7f7d37bab48aa22f5cecdec97562a0c",
+  "drive_path": "/bidpilot/portfolio/59440c25/portfolio.json",
+  "file_id": "d2a60091-d2a2-4f5c-8fe4-d266b9e3eb3f",
+  "uploaded_at": 1795359789.0802372
+ }
+]

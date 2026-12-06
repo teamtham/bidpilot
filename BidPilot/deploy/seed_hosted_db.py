@@ -5,6 +5,7 @@ never touch live data. The seed holds the studio's settings and past projects
 plus the two demo deals (Orchard Fitness and Brew & Co.).
 """
 import gzip
+import json
 import os
 import sqlite3
 import sys
@@ -37,5 +38,35 @@ def seed(db_path, seed_path=HERE / "hosted_seed.sql.gz"):
     return True
 
 
+def reconcile(db_path, records_path=HERE / "drive_files.json"):
+    """Run on every boot, after seeding.
+
+    QwenWork Drive paths cannot be overwritten, and the portfolio was already
+    uploaded from the Mac under the same content-addressed paths. Record those
+    files so the hosted server reuses them instead of failing to re-upload.
+    Then give briefs that failed before ever reaching QwenWork another try.
+    """
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS qwenwork_drive_files (sha256 TEXT NOT NULL, drive_path TEXT NOT NULL,"
+                     " file_id TEXT NOT NULL, uploaded_at REAL NOT NULL, PRIMARY KEY(sha256, drive_path))")
+        added = 0
+        for row in json.loads(Path(records_path).read_text()):
+            added += conn.execute("INSERT OR IGNORE INTO qwenwork_drive_files VALUES (?,?,?,?)",
+                                  (row["sha256"], row["drive_path"], row["file_id"], row["uploaded_at"])).rowcount
+        requeued = 0
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='qwenwork_work'").fetchone():
+            requeued = conn.execute(
+                "UPDATE qwenwork_work SET status='queued', due=0, error=NULL, finished_at=NULL, attempts=0"
+                " WHERE kind='brief' AND status='blocked' AND error='api_or_contract_failure'"
+                " AND session_id IS NULL").rowcount
+        conn.commit()
+        print(f"Drive records added: {added}; briefs queued again: {requeued}", flush=True)
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
-    seed(sys.argv[1] if len(sys.argv) > 1 else os.environ["BIDPILOT_DB"])
+    target = sys.argv[1] if len(sys.argv) > 1 else os.environ["BIDPILOT_DB"]
+    seed(target)
+    reconcile(target)

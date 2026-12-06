@@ -496,3 +496,5 @@ def tick(client, c):
         reason = str(exc) if (str(exc).startswith('invalid_scope:') or str(exc) in ('sign_in_required', 'http_401', 'http_403', 'http_429', 'work_timeout', 'remote_turn_failed', 'reference_runtime_disabled', 'question_bank_mismatch', 'stale_revision', 'reference_duration_unavailable', 'invalid_reference_observation', 'unsafe_reference_cue', 'unverified_portfolio_selection', 'invalid_comparable_selection', 'ungrounded_fact', 'invalid_json', 'ungrounded_production_input', 'priced_revision_conflict')) else 'api_or_contract_failure'
         with c:
             c.execute("UPDATE qwenwork_work SET status='blocked',error=?,finished_at=? WHERE key=?", (reason, time.time(), row['key']))
+        # Codes only (API errors carry no response bodies); helps hosted logs.
+        print(f"QwenWork {row['kind']} job blocked: {reason} ({type(exc).__name__}: {str(exc)[:80]})", flush=True)
