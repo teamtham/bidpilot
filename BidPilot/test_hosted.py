@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +29,7 @@ class HostedTests(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="bidpilot-hosted-")
         srv, owner = server.make_server(str(Path(tmp) / "t.db"), port=0, public_origin=PUBLIC,
                                         hosted=hosted)
+        self.srv = srv
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
@@ -42,6 +44,22 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(fetch(f"{base}/?owner=wrong-token-wrong-token-wrong-token", HOST)[0], 403)
         base, owner = self.serve(hosted=False)
         self.assertEqual(fetch(f"{base}/?owner={owner}", HOST)[0], 403)
+
+    def test_qwenwork_sign_in_by_pasting_the_returned_address(self):
+        base, owner = self.serve(hosted=True)
+        api = self.srv.qwenwork_api
+        api.start_login = lambda: "https://qwenwork.example/auth?state=abc"
+        seen = []
+        api.finish_login = lambda query: seen.append(query)
+        req = urllib.request.Request(f"{base}/qwenwork/connect?owner={owner}", headers=HOST)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            page = resp.read().decode()
+        self.assertIn("https://qwenwork.example/auth?state=abc", page)
+        self.assertIn("Paste it here", page)
+        pasted = urllib.parse.quote("https://geek-twisty-fade.ngrok-free.dev/qwenwork/callback?code=C1&state=S1")
+        self.assertEqual(fetch(f"{base}/qwenwork/finish?owner={owner}&pasted={pasted}", HOST)[0], 200)
+        self.assertEqual(seen, [{"code": ["C1"], "state": ["S1"]}])
+        self.assertEqual(fetch(f"{base}/qwenwork/finish?pasted={pasted}", HOST)[0], 403)
 
     def test_seed_creates_once_and_never_overwrites(self):
         db = Path(tempfile.mkdtemp()) / "data" / "bidpilot.db"

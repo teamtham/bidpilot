@@ -111,6 +111,9 @@ An existing database is never overwritten.
 
 Hosted settings (all optional): `BIDPILOT_PUBLIC_ORIGIN` (defaults to
 `https://$RAILWAY_PUBLIC_DOMAIN`), `BIDPILOT_EMBED_ORIGIN` (defaults to the
-Hashmeta site), `BIDPILOT_QWENWORK_REDIRECT_URI` (defaults to
-`<public origin>/qwenwork/callback`), `BIDPILOT_DATA_DIR` (defaults to `/data`).
+Hashmeta site), `BIDPILOT_QWENWORK_REDIRECT_URI` (defaults to the address
+registered for the BidPilot client), `BIDPILOT_DATA_DIR` (defaults to `/data`).
+While the registered address is not the hosted server, `/qwenwork/connect` shows
+a page: sign in to QwenWork in a new tab, then paste the address that tab lands
+on, and the hosted server finishes the sign-in itself.
 The Mac setup (`start_all.sh`, launchd) is unchanged and keeps working.

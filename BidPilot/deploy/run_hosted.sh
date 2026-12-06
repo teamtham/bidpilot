@@ -18,9 +18,9 @@ export BIDPILOT_EMBED_ORIGIN="${BIDPILOT_EMBED_ORIGIN:-https://alex-studio.geo.h
 if [ -z "${BIDPILOT_PUBLIC_ORIGIN:-}" ] && [ -n "${RAILWAY_PUBLIC_DOMAIN:-}" ]; then
   export BIDPILOT_PUBLIC_ORIGIN="https://$RAILWAY_PUBLIC_DOMAIN"
 fi
-if [ -z "${BIDPILOT_QWENWORK_REDIRECT_URI:-}" ] && [ -n "${BIDPILOT_PUBLIC_ORIGIN:-}" ]; then
-  export BIDPILOT_QWENWORK_REDIRECT_URI="$BIDPILOT_PUBLIC_ORIGIN/qwenwork/callback"
-fi
+# QwenWork returns only to its registered redirect address. Unless
+# BIDPILOT_QWENWORK_REDIRECT_URI names this server, /qwenwork/connect shows a
+# page where the owner pastes the address QwenWork returned to.
 cd "$HERE"
 python -B deploy/seed_hosted_db.py "$BIDPILOT_DB"
 exec python -u -B server.py

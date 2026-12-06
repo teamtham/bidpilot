@@ -259,12 +259,28 @@ class Handler(BaseHTTPRequestHandler):
                     url = self.server.qwenwork_api.start_login()
                 except qwenwork_api.APIError as exc:
                     return self.send_json({'ok': False, 'error': str(exc)}, 503)
+                if self._on_public_host() and not self.server.qwenwork_api.redirect_uri.startswith(
+                        getattr(self.server, 'public_origin', '') + '/'):
+                    # QwenWork only returns to its registered address, which is
+                    # not this server: sign in there, then paste the address back.
+                    return self.send_html(QWENWORK_PASTE_PAGE.format(url=html.escape(url, quote=True)))
                 self.send_response(302)
                 self.send_header('Location', url)
                 self.send_header('Cache-Control', 'no-store')
                 self._owner_cookie_header()
                 self.end_headers()
                 return
+            if path == '/qwenwork/finish':
+                if not self.owner_ok():
+                    return self.forbidden('owner token required')
+                pasted = (self.query().get('pasted') or [''])[0].strip()
+                try:
+                    self.server.qwenwork_api.finish_login(
+                        urllib.parse.parse_qs(urllib.parse.urlsplit(pasted).query))
+                    return self.send_html('<h1>QwenWork connected, you can close this tab</h1>')
+                except qwenwork_api.APIError as exc:
+                    return self.send_html('<h1>QwenWork connection failed</h1><p>' + html.escape(str(exc))
+                                          + '</p><p><a href="/qwenwork/connect">Try again</a></p>', 400)
             if (path == "/estimating" or path.startswith("/api/estimating/")) and not self.owner_ok():
                 return self.forbidden("owner token required")
             if any(module.dispatch_get(self, path) for module in modules()):
@@ -2798,6 +2814,21 @@ def founder_page(conn, api=None):
     # through /api/qwenwork/draft and its automatic triggers; connecting is at
     # /qwenwork/connect. The /submitted-briefs page still exists, unlinked.
     return founder_ui.page(SAMPLE_BADGE, fixtures)
+
+
+QWENWORK_PASTE_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect QwenWork</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#222}}
+a.btn,button{{display:inline-block;background:#1f7a4d;color:#fff;border:0;border-radius:6px;padding:10px 16px;
+font:inherit;text-decoration:none;cursor:pointer}}input{{width:100%;box-sizing:border-box;padding:10px;font:inherit;
+margin:8px 0 12px;border:1px solid #bbb;border-radius:6px}}ol li{{margin-bottom:14px}}</style></head><body>
+<h1>Connect QwenWork</h1><ol>
+<li><a class="btn" href="{url}" target="_blank" rel="noopener">Sign in to QwenWork</a> (opens a new tab)</li>
+<li>After you sign in, that tab lands on another address and may show an error. That is expected.
+Copy the whole address from that tab's address bar.</li>
+<li><form method="get" action="/qwenwork/finish"><label for="pasted">Paste it here</label>
+<input id="pasted" name="pasted" required placeholder="https://.../qwenwork/callback?code=..."><button>Connect</button></form></li>
+</ol><p>Do this within 10 minutes of opening this page.</p></body></html>"""
 
 
 class StudioServer(ThreadingHTTPServer):
