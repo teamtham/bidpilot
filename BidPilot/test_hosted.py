@@ -1,0 +1,58 @@
+"""Hosted mode: one https address serves buyers and, with the token, the owner."""
+import sqlite3
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import server
+from deploy import seed_hosted_db
+
+PUBLIC = "https://bidpilot.example.com"
+HOST = {"Host": "bidpilot.example.com"}
+
+
+def fetch(url, headers=None):
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, resp.headers
+    except urllib.error.HTTPError as err:
+        return err.code, err.headers
+
+
+class HostedTests(unittest.TestCase):
+    def serve(self, hosted):
+        tmp = tempfile.mkdtemp(prefix="bidpilot-hosted-")
+        srv, owner = server.make_server(str(Path(tmp) / "t.db"), port=0, public_origin=PUBLIC,
+                                        hosted=hosted)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}", owner
+
+    def test_owner_link_works_on_public_host_only_when_hosted(self):
+        base, owner = self.serve(hosted=True)
+        status, headers = fetch(f"{base}/?owner={owner}", HOST)
+        self.assertEqual(status, 200)
+        self.assertIn("Secure", headers.get("Set-Cookie"))
+        self.assertEqual(fetch(f"{base}/", HOST)[0], 403)
+        self.assertEqual(fetch(f"{base}/?owner=wrong-token-wrong-token-wrong-token", HOST)[0], 403)
+        base, owner = self.serve(hosted=False)
+        self.assertEqual(fetch(f"{base}/?owner={owner}", HOST)[0], 403)
+
+    def test_seed_creates_once_and_never_overwrites(self):
+        db = Path(tempfile.mkdtemp()) / "data" / "bidpilot.db"
+        self.assertTrue(seed_hosted_db.seed(db))
+        with sqlite3.connect(db) as conn:
+            clients = sorted(r[0] for r in conn.execute("SELECT client FROM deals"))
+            paths = [r[0] for r in conn.execute("SELECT path FROM reference_assets")]
+        self.assertEqual(clients, ["Brew & Co.", "Orchard Fitness"])
+        self.assertTrue(all(p.startswith(str(db.parent)) for p in paths))
+        self.assertFalse(seed_hosted_db.seed(db))
+
+
+if __name__ == "__main__":
+    unittest.main()

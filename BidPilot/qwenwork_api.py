@@ -52,7 +52,8 @@ class Client:
         self.redirect_uri = redirect_uri
         self.oauth_base = oauth_base
         self.api_base = api_base
-        self.token_path = Path(token_path or '~/.bidpilot/qwenwork_oauth.json').expanduser()
+        self.token_path = Path(token_path or os.environ.get('BIDPILOT_QWENWORK_TOKEN_FILE')
+                               or '~/.bidpilot/qwenwork_oauth.json').expanduser()
         self.lock = threading.RLock()
         self.request_lock = threading.Lock()
         self.states = {}

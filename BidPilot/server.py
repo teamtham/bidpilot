@@ -161,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
         # shown; API callers and the public tunnel keep the JSON 403.
         public = getattr(self, "server", None) and getattr(self.server, "public_origin", None)
         on_public = bool(public) and self.headers.get("Host", "").lower() == urllib.parse.urlsplit(public).netloc
+        if on_public and getattr(self.server, "hosted", False):
+            on_public = False
         if (self.command == "GET" and not on_public and msg == "owner token required"
                 and "text/html" in (self.headers.get("Accept") or "")):
             return self.send_html(OWNER_LINK_PAGE, code=403)
@@ -180,6 +182,10 @@ class Handler(BaseHTTPRequestHandler):
 
     OWNER_COOKIE = "bidpilot_owner"
 
+    def _on_public_host(self):
+        public = getattr(self.server, "public_origin", None)
+        return bool(public) and self.headers.get("Host", "").lower() == urllib.parse.urlsplit(public).netloc
+
     def _owner_cookie(self):
         jar = {}
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -194,14 +200,19 @@ class Handler(BaseHTTPRequestHandler):
         # it and page scripts can't read it; the public tunnel host never sees
         # it (different host) and owner_ok refuses that host regardless.
         if getattr(self, "_issue_owner_cookie", False):
+            secure = "; Secure" if self._on_public_host() else ""
             self.send_header("Set-Cookie", f"{self.OWNER_COOKIE}={self.server.owner_token};"
-                             " Path=/; HttpOnly; SameSite=Strict")
+                             f" Path=/; HttpOnly; SameSite=Strict{secure}")
             self._issue_owner_cookie = False
 
     def owner_ok(self):
-        """Founder routes need the owner token (URL, header or session cookie)."""
-        public = getattr(self.server, "public_origin", None)
-        if public and self.headers.get("Host", "").lower() == urllib.parse.urlsplit(public).netloc:
+        """Founder routes need the owner token (URL, header or session cookie).
+
+        On the Mac the public tunnel host never gets founder pages. A hosted
+        server (BIDPILOT_HOSTED=1) has only its one https address, so there
+        the owner token is accepted on it.
+        """
+        if self._on_public_host() and not getattr(self.server, "hosted", False):
             return False
         expected = self.server.owner_token.encode("ascii")
         supplied = self.headers.get("X-Owner-Token") or (self.query().get("owner") or [None])[0]
@@ -2841,8 +2852,9 @@ def load_owner_token(path):
 
 def make_server(db_path, port=0, public_origin=None, embed_origin=None,
                 qwenwork_secret_file=None, owner_token_file=None,
-                qwenwork_client_id=None, qwenwork_redirect_uri=qwenwork_api.REDIRECT_URI):
-    """Build a server on loopback with the founder owner token.
+                qwenwork_client_id=None, qwenwork_redirect_uri=qwenwork_api.REDIRECT_URI,
+                host="127.0.0.1", hosted=False):
+    """Build a server (loopback unless a host is given) with the founder owner token.
 
     Returns (server, owner_token). Without owner_token_file the token is fresh
     per launch (tests); with it, the token is read from that private file so
@@ -2865,7 +2877,8 @@ def make_server(db_path, port=0, public_origin=None, embed_origin=None,
         # Historical reconciliation is explicit, never an implicit startup write.
     finally:
         conn.close()
-    server = StudioServer(("127.0.0.1", port), Handler)
+    server = StudioServer((host, port), Handler)
+    server.hosted = bool(hosted)
     server.db_path = db_path
     server.public_origin = public_origin
     server.embed_origins = embed_origins
@@ -2885,28 +2898,38 @@ def make_server(db_path, port=0, public_origin=None, embed_origin=None,
 def main():
     from dotenv import load_dotenv
     load_dotenv(Path(__file__).resolve().parent.parent / '.env', override=False)
-    parser = argparse.ArgumentParser(description="Run the loopback-only BidPilot dashboard.")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--db", type=Path, default=DB_PATH)
-    parser.add_argument("--public-origin", type=https_origin, help="HTTPS origin served by the buyer-facing reverse proxy")
-    parser.add_argument("--embed-origin", help="Comma-separated HTTPS origins allowed to embed the inquiry (Hashmeta site and any embed shell host)")
+    env = os.environ.get
+    parser = argparse.ArgumentParser(description="Run the BidPilot dashboard (loopback by default).")
+    parser.add_argument("--host", default=env("BIDPILOT_HOST", "127.0.0.1"),
+                        help="Address to listen on (0.0.0.0 on a hosting platform)")
+    parser.add_argument("--port", type=int, default=int(env("PORT") or 8765))
+    parser.add_argument("--db", type=Path, default=Path(env("BIDPILOT_DB") or DB_PATH))
+    parser.add_argument("--public-origin", type=https_origin, default=env("BIDPILOT_PUBLIC_ORIGIN") or None,
+                        help="HTTPS origin served by the buyer-facing reverse proxy")
+    parser.add_argument("--embed-origin", default=env("BIDPILOT_EMBED_ORIGIN") or None,
+                        help="Comma-separated HTTPS origins allowed to embed the inquiry (Hashmeta site and any embed shell host)")
+    parser.add_argument("--hosted", action="store_true", default=env("BIDPILOT_HOSTED") == "1",
+                        help="Hosted on one https address: the owner link works on the public origin")
     parser.add_argument("--owner-token-file",
                         default=os.environ.get("BIDPILOT_OWNER_TOKEN_FILE", "~/.bidpilot/owner_token"),
                         help="Private file holding the founder token so links survive restarts"
                              " (use 'none' for a fresh token each launch)")
     parser.add_argument("--qwenwork-secret-file", help="File holding the shared secret for POST /qwenwork/callback (or set BIDPILOT_QWENWORK_SECRET)")
     parser.add_argument('--qwenwork-client-id', default=os.environ.get('BIDPILOT_QWENWORK_CLIENT_ID'))
-    parser.add_argument('--qwenwork-redirect-uri', default=qwenwork_api.REDIRECT_URI)
+    parser.add_argument('--qwenwork-redirect-uri',
+                        default=env('BIDPILOT_QWENWORK_REDIRECT_URI') or qwenwork_api.REDIRECT_URI)
     args = parser.parse_args()
     token_file = None if str(args.owner_token_file).lower() == "none" else args.owner_token_file
     server, owner_token = make_server(args.db, args.port, args.public_origin, args.embed_origin,
                                       args.qwenwork_secret_file, owner_token_file=token_file,
                                       qwenwork_client_id=args.qwenwork_client_id,
-                                      qwenwork_redirect_uri=args.qwenwork_redirect_uri)
+                                      qwenwork_redirect_uri=args.qwenwork_redirect_uri,
+                                      host=args.host, hosted=args.hosted)
     port = server.server_address[1]
     with server:
-        print(f"BidPilot founder dashboard: http://127.0.0.1:{port}/?owner={owner_token}",
-              flush=True)
+        base = (args.public_origin if args.hosted and args.public_origin
+                else f"http://127.0.0.1:{port}")
+        print(f"BidPilot founder dashboard: {base}/?owner={owner_token}", flush=True)
         server.serve_forever()
 
 

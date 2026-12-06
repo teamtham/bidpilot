@@ -90,3 +90,27 @@ To clear the demo, enter `RESET SAMPLE DATA` in the founder dashboard's **Reset 
 ```
 
 The smoke script replays synthetic agent outputs against a temporary database. QwenWork still runs intake extraction, comparable selection and reasoning, draft writing, and workflow orchestration. Its demo setup also covers the scheduled task, Hashmeta connector, website and CMS case study, and recording the demo video. Configure and verify those separately in the sample workspace.
+
+## Host on Railway (one fixed https address)
+
+The repository root has a `Dockerfile` and `railway.json`, so Railway builds it
+as is. `BidPilot/deploy/run_hosted.sh` starts the server on `0.0.0.0:$PORT`,
+keeps everything private on the volume mounted at `/data`, and on the first
+boot creates `/data/bidpilot.db` from `BidPilot/deploy/hosted_seed.sql.gz`
+(studio settings, past projects and the Orchard Fitness and Brew & Co. deals).
+An existing database is never overwritten.
+
+1. New project, Deploy from GitHub repo, pick this repository.
+2. Add a volume to the service, mount path `/data`.
+3. Variables: `GEMINI_API_KEY`, `BIDPILOT_QWENWORK_CLIENT_ID` (`BidPilot`), and
+   optionally `BIDPILOT_QWENWORK_SECRET` (the callback secret, 32+ characters).
+4. Settings, Networking, Generate Domain (target port: the one the logs show,
+   normally 8080).
+5. The deploy log prints the owner dashboard link:
+   `BidPilot founder dashboard: https://<domain>/?owner=<token>`.
+
+Hosted settings (all optional): `BIDPILOT_PUBLIC_ORIGIN` (defaults to
+`https://$RAILWAY_PUBLIC_DOMAIN`), `BIDPILOT_EMBED_ORIGIN` (defaults to the
+Hashmeta site), `BIDPILOT_QWENWORK_REDIRECT_URI` (defaults to
+`<public origin>/qwenwork/callback`), `BIDPILOT_DATA_DIR` (defaults to `/data`).
+The Mac setup (`start_all.sh`, launchd) is unchanged and keeps working.
