@@ -157,30 +157,46 @@ def generate(parts):
     body = {'systemInstruction': {'parts': [{'text': chat_guidance()}]},
             'contents': [{'role': 'user', 'parts': parts}],
             'generationConfig': {'responseMimeType': 'application/json'}}
-    req = Request('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
-                  data=json.dumps(body).encode(), headers={'Content-Type': 'application/json',
-                  'x-goog-api-key': os.environ['GEMINI_API_KEY']})
+    # Fallback models are tried when the main one stays overloaded (503 etc.).
+    fallbacks = [m.strip() for m in os.environ.get('BIDPILOT_GEMINI_FALLBACK_MODELS',
+                                                   'gemini-flash-latest').split(',') if m.strip()]
+    models = [model] + [m for m in fallbacks if m != model and re.fullmatch(r'[a-zA-Z0-9._-]+', m)]
     context = ssl.create_default_context()
     # Python.org macOS installs may lack roots; retain defaults and add system trust.
     if os.sys.platform == 'darwin' and Path('/etc/ssl/cert.pem').is_file():
         context.load_verify_locations(cafile='/etc/ssl/cert.pem')
-    # One bounded retry for transient upstream failures (rate limit, outage,
-    # dropped connection). Persistent failures still surface as a retryable turn.
-    for attempt in range(2):
-        try:
-            with urlopen(req, timeout=25, context=context) as response:
-                candidate = json.load(response)['candidates'][0]
-            break
-        except HTTPError as exc:
-            if attempt or exc.code not in (429, 500, 502, 503, 504):
+    candidate = None
+    for index, name in enumerate(models):
+        req = Request('https://generativelanguage.googleapis.com/v1beta/models/' + name + ':generateContent',
+                      data=json.dumps(body).encode(), headers={'Content-Type': 'application/json',
+                      'x-goog-api-key': os.environ['GEMINI_API_KEY']})
+        last = index == len(models) - 1
+        # Bounded retries with backoff for transient upstream failures (rate
+        # limit, overload, dropped connection); then the next model.
+        for attempt, pause in enumerate((1, 3, 0)):
+            try:
+                with urlopen(req, timeout=25, context=context) as response:
+                    candidate = json.load(response)['candidates'][0]
+                break
+            except HTTPError as exc:
+                transient = exc.code in (429, 500, 502, 503, 504)
+                if transient and pause:
+                    time.sleep(pause)
+                    continue
+                if transient and not last:
+                    break
                 if model_unavailable(exc):
                     raise ValueError('model_unavailable')
                 raise
-            time.sleep(2)
-        except URLError:
-            if attempt:
-                raise
-            time.sleep(2)
+            except URLError:
+                if pause:
+                    time.sleep(pause)
+                    continue
+                if last:
+                    raise
+                break
+        if candidate is not None:
+            break
     if candidate.get('finishReason') != 'STOP':
         raise ValueError('incomplete_answer')
     answer = json.loads(''.join(p['text'] for p in candidate['content']['parts']
