@@ -60,6 +60,16 @@ class Journey(unittest.TestCase):
         self.db_patch.stop()
         self.tmp.cleanup()
 
+    def proposal_link(self, inquiry, token):
+        # The quote chat no longer shows the proposal; the client gets its own link.
+        import core
+        c = db.connect(self.path)
+        try:
+            deal = c.execute('SELECT deal_id FROM inquiries WHERE id=?', (inquiry,)).fetchone()[0]
+            return core.inquiry_proposal_url(c, deal, token)
+        finally:
+            c.close()
+
     def http(self, method, path, body=None, owner=False):
         content = json.dumps(body).encode() if body is not None else b''
         headers = [f'{method} {path} HTTP/1.0', 'Host: localhost', 'Origin: http://localhost', f'Content-Length: {len(content)}', 'Content-Type: application/json']
@@ -105,7 +115,7 @@ class Journey(unittest.TestCase):
         status,raw=self.http('POST','/api/check',{'version_id':version},True); self.assertTrue(json.loads(raw)['ok'],raw)
         status,raw=self.http('POST','/api/approve',{'version_id':version},True); self.assertEqual(status,200,raw)
         status,raw=self.http('GET',base+'/state'); self.assertEqual(status,200,raw)
-        link=json.loads(raw)['proposal_url']
+        link=self.proposal_link(inquiry, started['token']); self.assertNotIn('proposal_url', json.loads(raw)); self.assertNotIn(b'approved proposal', self.http('GET', base)[1])
         status,raw=self.http('GET',link); self.assertEqual(status,200,raw)
         self.assertIn(b'Your project',raw)
         c=db.connect(self.path)
@@ -229,7 +239,7 @@ class Journey(unittest.TestCase):
         # The proposal appears in the same inquiry; acceptance and booking
         # recheck and reserve the detailed resource schedule.
         status, raw = self.http('GET', base + '/state'); self.assertEqual(status, 200, raw)
-        link = json.loads(raw)['proposal_url']
+        link = self.proposal_link(inquiry, started['token']); self.assertNotIn('proposal_url', json.loads(raw))
         status, raw = self.http('GET', link); self.assertEqual(status, 200, raw)
         self.assertIn(b'Your breakfast counter launch', raw)
         c = db.connect(self.path)

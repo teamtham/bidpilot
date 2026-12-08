@@ -672,7 +672,7 @@ _UI_BRIEF = ('<aside class="side"><section class="card" aria-labelledby="briefh"
              '<button class="btn p" type="button" id="sendbrief" disabled aria-describedby="why">Send my brief</button>'
              '<p class="why" id="why" hidden></p><div class="done" id="done" hidden role="status"></div>'
              '<p class="lock">Only you and I see your budget. No price is shown until I\'ve reviewed your proposal myself.</p>'
-             '<div id="proposal"></div></section>')
+             '</section>')
 
 _UI_COMMON_JS_RAW = r'''
 const FIELDS=__BRIEF_FIELDS__.map(([n,p])=>[n,new RegExp(p)]);
@@ -733,7 +733,7 @@ async function refresh(){if(busy)return;try{let x=await request(base+'/state');i
 let card=document.querySelector('#refcard');card.hidden=!(x.assets.length||x.evidence.length);
 let assets=document.querySelector('#assets');if(assets.dataset.ids!==JSON.stringify(x.assets.map(a=>[a.id,a.status]))){assets.dataset.ids=JSON.stringify(x.assets.map(a=>[a.id,a.status]));assets.replaceChildren();for(let a of x.assets){let box=document.createElement('div'),v=document.createElement('video');box.className='asset';v.controls=true;v.preload='metadata';v.dataset.id=a.id;v.src=base+'/asset/'+a.id;let b=document.createElement('button');b.type='button';b.className='btn g';b.textContent='Refer to this moment';b.onclick=()=>{ta.value+=' [Reference at '+v.currentTime.toFixed(1)+' seconds]';ta.dataset.ref=JSON.stringify([{asset_id:a.id,start:v.currentTime,end:v.currentTime}]);grow();ta.focus()};let lbl=document.createElement('p');lbl.textContent=a.filename+' — '+(a.status==='failed'?'Analysis failed; you can still describe this reference.':a.status||'processing');let rm=document.createElement('button');rm.type='button';rm.className='linkbtn';rm.style.color='var(--bad)';rm.textContent='Remove';let armed=false,armTimer=0;rm.onclick=async()=>{if(!armed){armed=true;rm.textContent='Tap again to remove';armTimer=setTimeout(()=>{armed=false;rm.textContent='Remove'},4000);return}clearTimeout(armTimer);rm.disabled=true;try{await request(base+'/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_id:a.id})});if(ta.dataset.ref){try{let refs=JSON.parse(ta.dataset.ref).filter(r=>r.asset_id!==a.id);if(refs.length)ta.dataset.ref=JSON.stringify(refs);else delete ta.dataset.ref}catch(e){delete ta.dataset.ref}}await refresh();status.textContent='Reference removed.'}catch(e){rm.disabled=false;armed=false;rm.textContent='Remove';status.textContent=e.message}};box.append(lbl,v,b,rm);assets.append(box)}}
 let ev=document.querySelector('#evidence');ev.replaceChildren();for(let o of x.evidence){let b=document.createElement('button');b.type='button';b.className='t';b.textContent=o.start.toFixed(1)+'s · '+o.body;b.onclick=()=>seek(o.asset_id,o.start);let correct=document.createElement('button');correct.type='button';correct.className='linkbtn';correct.textContent='Correct or discuss';correct.onclick=()=>{ta.dataset.ref=JSON.stringify([{asset_id:o.asset_id,start:o.start,end:o.end,observation_id:o.id}]);ta.value='About this observation: ';grow();ta.focus()};let row=document.createElement('div');row.append(b,correct);ev.append(row)}
-let proposal=document.querySelector('#proposal');proposal.replaceChildren();if(x.proposal_url){let box=document.createElement('div');box.className='proposal';let a=document.createElement('a');a.href=x.proposal_url;a.textContent='View your approved proposal';box.append(a);proposal.append(box)}
+
 window.briefState=x;
 document.querySelector('#retryassistant').hidden=x.provider!=='gemini'||(!x.assistant_error&&!x.pending);
 briefUI(x.missing||missing,{submitted:x.submitted,receipt:x.last_receipt&&x.last_receipt.id,resubmit:!x.submitted&&!!x.last_receipt,busy:!!(x.pending||x.media_update||x.assets.some(a=>['queued','running'].includes(a.status)))});
@@ -782,11 +782,8 @@ def dispatch_get(h,path):
             studio_assistant.decline_followup(h.conn, row['id'], result['revision'])))
         result.pop('pricing_history',None)
         result['assets']=[dict(x) for x in h.conn.execute('SELECT a.id,a.filename,r.status,r.error FROM reference_assets a LEFT JOIN reference_runs r ON r.asset_id=a.id WHERE a.inquiry_id=? ORDER BY a.created_at',(row['id'],))]; result['evidence']=[dict(x) for x in h.conn.execute("SELECT o.id,o.run_id,a.id AS asset_id,o.start,o.end,o.kind,o.body,o.method,o.uncertainty,o.supersedes FROM reference_observations o JOIN reference_runs r ON r.id=o.run_id JOIN reference_assets a ON a.id=r.asset_id WHERE a.inquiry_id=? ORDER BY o.start",(row['id'],))]; result['pending']=bool(h.conn.execute("SELECT 1 FROM inquiry_jobs WHERE inquiry_id=? AND status!='done'",(row['id'],)).fetchone())
-        
-        if row['deal_id']:
-            import core
-            if hasattr(core,'inquiry_proposal_url'):
-                result['proposal_url']=core.inquiry_proposal_url(h.conn,row['deal_id'],match.group(1))
+        # The approved proposal reaches the client by its own link (email), never
+        # from the quote chat on the studio site.
         h.send_json(result); return True
     asset=h.conn.execute('SELECT path,mime FROM reference_assets WHERE id=? AND inquiry_id=?',(match.group(3),row['id'])).fetchone()
     if not asset or not os.path.isfile(asset['path']): h.not_found()
