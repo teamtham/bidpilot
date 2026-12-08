@@ -174,6 +174,7 @@ h4.more{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercas
 .stack .sp2{flex:1}
 .seg1{background:var(--j1)}.seg2{background:var(--j2)}.seg3{background:var(--j3)}
 .segb{background:repeating-linear-gradient(45deg,var(--soft) 0 5px,var(--line) 5px 10px);border:1px dashed var(--mute)}
+.segpend{background:#f3faf8;border:1.5px dashed var(--teal);color:var(--teal)}.legend .segpend{border-width:1px}
 .segp{background:var(--teal);opacity:.92;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.25) 0 4px,transparent 4px 8px)}
 .wk.hi .stack{box-shadow:0 0 0 3px var(--amber-soft),0 0 0 4px var(--amber)}
 .wk .lb{font-size:12px;font-weight:600;text-align:center}.wk .fr{font-size:11px;color:var(--mute);text-align:center}
@@ -341,6 +342,13 @@ function model(raw){
   var need=met?met.planning_hours:null,cap=met?met.capacity_hours:null,ok=need==null||need<=cap+1e-9;
   return {id:m.option_row_id||o.option_id,key:o.option_id,name:m.label||o.option_id,desc:desc,price:o.price_sgd,ok:ok,left:need==null?null:cap-need,short:need==null?0:need-cap,by:(o.phases&&o.phases.length?o.phases[o.phases.length-1].deadline:o.deadline),terms:o}});
  if(raw.needs_information){d.missing=(raw.needs_information.missing_fields||[]).map(function(f){return FIELD[f]||String(f).replace(/^offer\./,'').replace(/_/g,' ')}).filter(function(x,i,a){return a.indexOf(x)===i});d.question=raw.needs_information.question||''}
+ var pt=v&&v.accepted_option&&v.accepted_option.terms;
+ if(pt&&(d.phase==='sent'||d.phase==='booked')){
+  // Once the client picks, the deal follows their pick: what they get, by when, for how much.
+  var pk=d.opts.filter(function(o){return o.key===pt.option_id})[0],pm=(v.option_metrics||{})[pt.option_id]||(v.options.length===1?v.estimate:null);
+  if(pk){d.pick=pk;d.first=d.ask;
+   d.ask={videos:pt.deliverables,by:pk.by,price:pk.price,text:pk.desc};
+   if(pm)d.est={need:pm.planning_hours,free:pm.capacity_hours,fit:true,list:pm.list_sgd,lowest:pm.floor_sgd,rate:pm.planning_hours?pk.price/pm.planning_hours:0,past:d.est?d.est.past:0,buffer:d.est?d.est.buffer:15,all:d.est?d.est.all:[]}}}
  d.brief=briefRows(raw,off,d);
  return d}
 function briefRows(raw,off,d){
@@ -642,6 +650,9 @@ function beforeAfter(d,ch){
  +'<div class="ba"><div class="ba-box"><span>Before</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.old))+'</strong></div>'}).join('')+'</div><i aria-hidden="true">→</i>'
  +'<div class="ba-box now"><span>After</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.new))+'</strong><em>'+esc(reqTag(f))+'</em></div>'}).join('')+'</div></div></section>'}
 function wantsCard(d){
+ if(d.pick){var f=d.first;
+  return '<section class="panel wants"><span>'+esc(d.client)+(d.phase==='booked'?' booked':' picked')+'</span><b>“'+esc(d.pick.desc+' for '+money(d.pick.price))+'”</b>'
+  +(f&&(f.videos!==d.ask.videos||f.by!==d.ask.by||f.price!==d.pick.price)?'<q>First asked for '+esc(f.text)+(f.price!=null?', budget about '+money(f.price):'')+'.</q>':'')+'</section>'}
  var c=d.v&&d.v.comparison,ch=(c&&c.is_revision&&c.changed_fields)||[];
  var reqs=ch.filter(function(f){return !/_sgd$/.test(f.field)});if(reqs.length)return beforeAfter(d,reqs);
  var text=ch.length?ch.map(changeText).join(', '):(d.ask?d.ask.videos+' video'+(d.ask.videos===1?'':'s')+(d.ask.by?' by '+lab(d.ask.by):''):'');
@@ -698,6 +709,13 @@ function offeredCards(d,only){
 function linkRow(d){var url=d.v&&d.v.client_url?location.origin+d.v.client_url:'';
  return url?'<code class="plink">'+esc(url)+'</code><div class="row" style="margin-top:0"><button class="btn" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<p class="note">The link was created before links were stored. Reissue it from History if you need it.</p>'}
 function statusCard(kind,title,text,extra){return '<section class="stcard '+kind+'"><b>'+title+'</b><span>'+text+'</span>'+(extra||'')+'</section>'}
+function holdPreview(d){
+ var ph=d.v&&d.v.pending_hold;
+ if(!ph)return '<p class="note">The hours go on your calendar and '+esc(d.client)+' sees the booking confirmed.</p>';
+ if(!ph.fits||!ph.weeks.length)return '<div class="stcard bad"><b>This no longer fits your calendar</b><span>Something else was booked since they picked. Open the calendar to free up time before you confirm.</span></div>';
+ var m={},ix=[],tot=0;ph.weeks.forEach(function(w){m[w.week]=(m[w.week]||0)+w.hours;tot+=w.hours});
+ WEEKS.forEach(function(w,i){if(m[w.week])ix.push(i)});
+ return '<p class="note">Confirming sets aside '+n1(tot)+' h across '+ix.length+' week'+(ix.length===1?'':'s')+'. Until then the hours show dashed on your calendar and nothing is held.</p>'+chart(ix,{prev:m,skip:d.id,plabel:'This booking'})+legend(true,'This booking')}
 function rejectRow(d){return '<div class="orrow"><span class="note">Or reject it. Nothing is sent to the client.</span><button class="btn danger sm" data-act="reject">Reject</button></div>'
  +(S.confirm&&S.confirm.deal===d.id?'<div class="confirm"><b>Reject this deal?</b><p class="note" style="margin:4px 0 8px">Nothing is sent to the client. The deal moves to Closed and keeps its history.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="doReject">Yes, reject</button><button class="btn" data-act="cancel">Cancel</button></div></div>':'')}
 function dealView(d){
@@ -713,7 +731,7 @@ function dealView(d){
  if(d.phase==='sent'&&picked)return h+(d.est&&d.ask?gaps(d):'')
   +statusCard('picked',esc(d.client)+' picked an option','They chose '+esc(optLabel(picked))+'. Booking only becomes final when you confirm it.')
   +step(1,'Check what they picked',offeredCards(d))
-  +step(2,'Confirm the booking','<p class="note">The hours go on your calendar and '+esc(d.client)+' sees the booking confirmed.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="confirmBooking"'+(S.busy?' disabled':'')+'>Confirm booking</button></div>')
+  +step(2,'Confirm the booking',holdPreview(d)+'<div class="row" style="margin-top:0"><button class="btn pri" data-act="confirmBooking"'+(S.busy?' disabled':'')+'>Confirm booking</button></div>')
   +coll('plink','Proposal link',linkRow(d))+tail;
  if(d.phase==='sent')return h+(d.est&&d.ask?gaps(d):'')
   +statusCard('wait','Waiting on '+esc(d.client),'You sent the proposal on '+esc(approvalAt(d,'approve')||d.rcv)+'. They haven’t picked an option yet.','<div class="slink">'+linkRow(d)+'</div>')
@@ -727,29 +745,32 @@ function dealView(d){
 
 /* ---------- calendar ---------- */
 function chart(idxs,o){
- var base=hoursSetting(),scale=base,rowsD=[];
- idxs.forEach(function(i){var w=WEEKS[i];if(!w)return;var bk=0;JOBS.forEach(function(j){bk+=j.h[w.week]||0});var p=(o.prev&&o.prev[w.week])||0;rowsD.push({i:i,w:w,bk:bk,p:p});if(bk+p>scale)scale=bk+p});
+ var base=hoursSetting(),scale=base,rowsD=[],PD=pendings(o.skip);
+ idxs.forEach(function(i){var w=WEEKS[i];if(!w)return;var bk=0;JOBS.forEach(function(j){bk+=j.h[w.week]||0});var pn=0;PD.forEach(function(q){pn+=q.h[w.week]||0});var p=(o.prev&&o.prev[w.week])||0;rowsD.push({i:i,w:w,bk:bk,p:p,pn:pn});if(bk+pn+p>scale)scale=bk+pn+p});
  var pc=function(v){return (v/scale*100)+'%'},h='<div class="hbars">';
  rowsD.forEach(function(r){
-  var blocked=blocksFor(r.w.week).reduce(function(t,b){return t+b.hours},0),cap=Math.max(0,r.w.budget_hours),segs='',x=0,tot=r.bk+r.p,over=tot-cap,hi=S.hi&&S.hi.weeks.indexOf(r.w.week)>-1;
+  var blocked=blocksFor(r.w.week).reduce(function(t,b){return t+b.hours},0),cap=Math.max(0,r.w.budget_hours),segs='',x=0,tot=r.bk+r.pn+r.p,over=tot-cap,hi=S.hi&&S.hi.weeks.indexOf(r.w.week)>-1;
   if(blocked>0){var why=blocksFor(r.w.week)[0];segs+='<div class="segb" style="left:'+pc(Math.max(0,base-blocked))+';width:'+pc(blocked)+'">'+(blocked/scale>0.14?esc(why.reason)+' '+n1(blocked)+' h':'')+'</div>'}
   JOBS.forEach(function(j){var v=j.h[r.w.week]||0;if(!v)return;segs+='<div class="seg'+j.c+'" style="left:'+pc(x)+';width:'+pc(v)+'" title="'+esc(j.client)+'">'+(v/scale>0.17?esc(j.client.split(' ')[0])+' '+n1(v)+' h':'')+'</div>';x+=v});
-  if(r.p){segs+='<div class="segp" style="left:'+pc(x)+';width:'+pc(r.p)+'">'+(r.p/scale>0.15?'This option '+n1(r.p)+' h':'')+'</div>';x+=r.p}
+  PD.forEach(function(q){var v=q.h[r.w.week]||0;if(!v)return;segs+='<div class="segpend" style="left:'+pc(x)+';width:'+pc(v)+'" title="'+esc(q.client)+', picked, not confirmed">'+(v/scale>0.17?esc(q.client.split(' ')[0])+' '+n1(v)+' h':'')+'</div>';x+=v});
+  if(r.p){segs+='<div class="segp" style="left:'+pc(x)+';width:'+pc(r.p)+'">'+(r.p/scale>0.15?(o.plabel||'This option')+' '+n1(r.p)+' h':'')+'</div>';x+=r.p}
   if(over>0.05)segs+='<div class="ov" style="left:'+pc(cap)+';width:'+pc(over)+'"></div>';
   segs+='<div class="capl" style="left:'+pc(cap)+'"></div>';
   var m=monday(r.w.week);
-  h+='<div class="hrow'+(hi?' hi':'')+'"><div class="hl"><b>'+lab(m)+'</b><span>to '+lab(addDays(m,6))+'</span></div><div class="hbar'+(over>0.05?' isover':'')+'">'+segs+'</div><div class="hr">'+(over>0.05?'<span class="over">Over by '+n1(over)+' h</span><span class="note">'+n1(tot)+' h booked, '+n1(cap)+' h available</span>':'<span>'+n1(cap-tot)+' h '+(r.p?'left':'free')+'</span>')+(o.dl&&o.dl[r.w.week]?'<span class="due">Due '+o.dl[r.w.week]+'</span>':'')+'</div></div>'});
+  h+='<div class="hrow'+(hi?' hi':'')+'"><div class="hl"><b>'+lab(m)+'</b><span>to '+lab(addDays(m,6))+'</span></div><div class="hbar'+(over>0.05?' isover':'')+'">'+segs+'</div><div class="hr">'+(over>0.05?'<span class="over">Over by '+n1(over)+' h</span><span class="note">'+n1(tot)+' h booked, '+n1(cap)+' h available</span>':(r.pn&&!r.p?'<span>'+n1(liveFree(r.w))+' h free</span><span class="note">'+n1(cap-tot)+' h if you confirm</span>':'<span>'+n1(cap-tot)+' h '+(r.p?'left':'free')+'</span>'))+(o.dl&&o.dl[r.w.week]?'<span class="due">Due '+o.dl[r.w.week]+'</span>':'')+'</div></div>'});
  return h+'</div>'}
-function legend(extra){return '<div class="legend">'+JOBS.map(function(j){return '<span><i class="seg'+j.c+'"></i>'+esc(j.client)+'</span>'}).join('')+'<span><i class="segb"></i>Blocked</span>'+(extra?'<span><i class="segp"></i>This option</span>':'')+'</div>'}
+function legend(extra,label){return '<div class="legend">'+JOBS.map(function(j){return '<span><i class="seg'+j.c+'"></i>'+esc(j.client)+'</span>'}).join('')+(pendings().length&&!label?'<span><i class="segpend"></i>Picked, not confirmed</span>':'')+'<span><i class="segb"></i>Blocked</span>'+(extra?'<span><i class="segp"></i>'+(label||'This option')+'</span>':'')+'</div>'}
+function pendings(skip){var out=[];ORDER.forEach(function(k){var d=DEALS[k],ph=d&&d.v&&d.v.pending_hold;if(!ph||!ph.weeks.length||k===skip||d.phase!=='sent')return;var h={};ph.weeks.forEach(function(w){h[w.week]=(h[w.week]||0)+w.hours});out.push({id:k,client:d.client,h:h})});return out}
 function windowIdx(){var start=Math.max(0,Math.min(WEEKS.length-6,weekIdx()+S.win)),out=[];for(var i=start;i<start+6&&i<WEEKS.length;i++)out.push(i);return out}
 function calView(){
  var idxs=windowIdx(),aff=ORDER.map(function(k){return DEALS[k]}).filter(function(d){return d.stale});
  if(!idxs.length)return '<div class="main"><section class="panel"><h3>Studio calendar</h3><p>No calendar weeks yet.</p></section></div>';
  var first=monday(WEEKS[idxs[0]].week),last=addDays(monday(WEEKS[idxs[idxs.length-1]].week),6);
  var h='<div class="main"><div class="head"><div><h1>Studio calendar</h1><p class="meta">Booked hours per job, per week. BidPilot plans in hours, so there are no invented time slots.</p></div><div class="row" style="margin:0"><button class="btn sm" data-act="win" data-d="-1" aria-label="Previous week">‹</button><button class="btn sm" data-act="win" data-d="0">Today</button><button class="btn sm" data-act="win" data-d="1" aria-label="Next week">›</button></div></div>';
- h+='<div class="cal"><div style="display:grid;gap:16px;min-width:0"><section class="panel"><h3><span>'+lab(first)+' to '+lab(last)+'</span><span>Working hours: '+n1(hoursSetting()).replace('.0','')+' h a week</span></h3><p class="note" style="margin-bottom:8px">Each bar is one week of your working hours. Coloured blocks are booked jobs, hatched is time you blocked, and the empty part is free. The dashed line is your capacity for the week, and red stripes are hours over it.</p>'+chart(idxs,{})+legend(false)+'</section>';
+ h+='<div class="cal"><div style="display:grid;gap:16px;min-width:0"><section class="panel"><h3><span>'+lab(first)+' to '+lab(last)+'</span><span>Working hours: '+n1(hoursSetting()).replace('.0','')+' h a week</span></h3><p class="note" style="margin-bottom:8px">Each bar is one week of your working hours. Coloured blocks are booked jobs, dashed ones are options a client picked that you haven’t confirmed yet, hatched is time you blocked, and the empty part is free. The dashed line is your capacity for the week, and red stripes are hours over it.</p>'+chart(idxs,{})+legend(false)+'</section>';
  h+='<section class="panel tw"><h3>Hours per job</h3><table><thead><tr><th>Job</th>'+idxs.map(function(i){return '<th class="n">'+lab(monday(WEEKS[i].week))+'</th>'}).join('')+'</tr></thead><tbody>';
  JOBS.forEach(function(j){var dl=DEALS[j.deal];h+='<tr><th scope="row" style="color:var(--ink)">'+(dl?'<button class="link" data-act="open" data-id="'+j.deal+'">'+esc(j.client)+'</button>':esc(j.client))+'<div class="note" style="font-weight:400">'+esc(dl?dl.title.replace(j.client+', ',''):'Booked job')+'</div></th>'+idxs.map(function(i){var w=WEEKS[i].week,v=j.h[w],hi=S.hi&&S.hi.weeks.indexOf(w)>-1&&v;return '<td class="n'+(hi?' hi':'')+'">'+(v?n1(v):'–')+'</td>'}).join('')+'</tr>'});
+ pendings().forEach(function(q){h+='<tr><th scope="row" style="color:var(--ink)"><button class="link" data-act="open" data-id="'+q.id+'">'+esc(q.client)+'</button><div class="note" style="font-weight:400">Picked, not confirmed</div></th>'+idxs.map(function(i){var v=q.h[WEEKS[i].week];return '<td class="n">'+(v?n1(v):'–')+'</td>'}).join('')+'</tr>'});
  h+='<tr><th scope="row">Blocked</th>'+idxs.map(function(i){var b=blocksFor(WEEKS[i].week).reduce(function(t,x){return t+x.hours},0);return '<td class="n">'+(b?n1(b):'–')+'</td>'}).join('')+'</tr><tr><th scope="row">Free</th>'+idxs.map(function(i){return '<td class="n"><b>'+n1(liveFree(WEEKS[i]))+'</b></td>'}).join('')+'</tr></tbody></table></section></div>';
  var bl=(ST.capacity&&ST.capacity.blocks)||[];
  h+='<div class="side"><section class="panel"><h3>Working hours</h3><label class="field">Hours a week<input id="hrs" type="number" min="1" max="80" value="'+hoursSetting()+'"></label><div class="row"><button class="btn sm pri" data-act="saveHrs">Save</button></div></section>';

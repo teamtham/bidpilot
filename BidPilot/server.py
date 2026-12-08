@@ -1751,6 +1751,17 @@ def state(conn):
                                    "accepted_at": accept_row["created_at"]}
             confirm_row = conn.execute("SELECT * FROM confirmations WHERE version_id=?",
                                        (v["id"],)).fetchone()
+            pending_hold = None
+            if accepted_option and accepted_option["option_id"] and not confirm_row \
+                    and v["status"] == "published":
+                # What confirming would set aside, week by week (read-only).
+                try:
+                    preview = core.cap.booking_preview(conn, v["id"], accepted_option["option_id"])
+                    pending_hold = {"fits": preview["fits"],
+                                    "weeks": [{"week": w["week"], "hours": w["reserved"]}
+                                              for w in preview["weeks"]]}
+                except ValueError:
+                    pending_hold = {"fits": False, "weeks": []}
             versions.append({
                 "version_id": v["id"], "version_no": v["version_no"], "status": v["status"],
                 "offer_id": v["offer_id"],
@@ -1761,6 +1772,7 @@ def state(conn):
                 "published": v["status"] in ("published", "confirmed"),
                 "accepted_at": v["accepted_at"],
                 "accepted_option": accepted_option,
+                "pending_hold": pending_hold,
                 "confirmed": bool(confirm_row),
                 "verdict": eval_row["verdict"] if eval_row else None,
                 "reason_codes": db.uj(eval_row["reason_codes_json"]) if eval_row else [],
