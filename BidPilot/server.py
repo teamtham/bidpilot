@@ -277,6 +277,13 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     self.server.qwenwork_api.finish_login(
                         urllib.parse.parse_qs(urllib.parse.urlsplit(pasted).query))
+                    if (self.query().get('other_account') or [''])[0] == '1':
+                        # A different QwenWork account has its own Drive and
+                        # sessions: forget the old ones so the portfolio is
+                        # uploaded to the new account before the next brief.
+                        with self.conn:
+                            self.conn.execute('DELETE FROM qwenwork_drive_files')
+                            self.conn.execute('DELETE FROM qwenwork_inquiry_sessions')
                     return self.send_html('<h1>QwenWork connected, you can close this tab</h1>')
                 except qwenwork_api.APIError as exc:
                     return self.send_html('<h1>QwenWork connection failed</h1><p>' + html.escape(str(exc))
@@ -2827,7 +2834,10 @@ margin:8px 0 12px;border:1px solid #bbb;border-radius:6px}}ol li{{margin-bottom:
 <li>After you sign in, that tab lands on another address and may show an error. That is expected.
 Copy the whole address from that tab's address bar.</li>
 <li><form method="get" action="/qwenwork/finish"><label for="pasted">Paste it here</label>
-<input id="pasted" name="pasted" required placeholder="https://.../qwenwork/callback?code=..."><button>Connect</button></form></li>
+<input id="pasted" name="pasted" required placeholder="https://.../qwenwork/callback?code=...">
+<label style="display:block;margin:0 0 12px"><input type="checkbox" name="other_account" value="1" style="width:auto;margin:0 6px 0 0">
+I signed in with a QwenWork account that has never been connected here (its Drive gets the portfolio first)</label>
+<button>Connect</button></form></li>
 </ol><p>Do this within 10 minutes of opening this page.</p></body></html>"""
 
 

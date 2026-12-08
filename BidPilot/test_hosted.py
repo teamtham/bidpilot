@@ -60,6 +60,14 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(fetch(f"{base}/qwenwork/finish?owner={owner}&pasted={pasted}", HOST)[0], 200)
         self.assertEqual(seen, [{"code": ["C1"], "state": ["S1"]}])
         self.assertEqual(fetch(f"{base}/qwenwork/finish?pasted={pasted}", HOST)[0], 403)
+        conn = sqlite3.connect(self.srv.db_path)
+        conn.execute("INSERT INTO qwenwork_drive_files VALUES ('a','/bidpilot/x','f',0)")
+        conn.commit()
+        fetch(f"{base}/qwenwork/finish?owner={owner}&pasted={pasted}", HOST)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM qwenwork_drive_files").fetchone()[0], 1)
+        fetch(f"{base}/qwenwork/finish?owner={owner}&pasted={pasted}&other_account=1", HOST)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM qwenwork_drive_files").fetchone()[0], 0)
+        conn.close()
 
     def test_seed_creates_once_and_never_overwrites(self):
         db = Path(tempfile.mkdtemp()) / "data" / "bidpilot.db"

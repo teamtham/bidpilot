@@ -51,9 +51,13 @@ def reconcile(db_path, records_path=HERE / "drive_files.json"):
         conn.execute("CREATE TABLE IF NOT EXISTS qwenwork_drive_files (sha256 TEXT NOT NULL, drive_path TEXT NOT NULL,"
                      " file_id TEXT NOT NULL, uploaded_at REAL NOT NULL, PRIMARY KEY(sha256, drive_path))")
         added = 0
-        for row in json.loads(Path(records_path).read_text()):
-            added += conn.execute("INSERT OR IGNORE INTO qwenwork_drive_files VALUES (?,?,?,?)",
-                                  (row["sha256"], row["drive_path"], row["file_id"], row["uploaded_at"])).rowcount
+        # Once only: after that the owner may connect another account, whose
+        # Drive starts empty (the connect page clears these records then).
+        conn.execute("CREATE TABLE IF NOT EXISTS sample_seed_meta (key TEXT PRIMARY KEY, value TEXT)")
+        if conn.execute("INSERT OR IGNORE INTO sample_seed_meta VALUES ('drive_records_v1','1')").rowcount:
+            for row in json.loads(Path(records_path).read_text()):
+                added += conn.execute("INSERT OR IGNORE INTO qwenwork_drive_files VALUES (?,?,?,?)",
+                                      (row["sha256"], row["drive_path"], row["file_id"], row["uploaded_at"])).rowcount
         requeued = 0
         if conn.execute("SELECT 1 FROM sqlite_master WHERE name='qwenwork_work'").fetchone():
             requeued = conn.execute(
