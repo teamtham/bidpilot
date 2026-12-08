@@ -836,6 +836,27 @@ h3{font:500 30px/1.1 var(--display);margin:0;text-wrap:balance}h4{font:500 20px 
 .said{font-size:12.5px;background:var(--s-tint);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}.lock{font-size:12px;color:var(--s-mute)}.sent{display:none;background:#e4f3e7;color:#22622f;border-radius:8px;padding:10px 12px;font-size:13px}.summary.done .sent{display:block}.summary.done #cc-send,.summary.done #cc-reset{display:none}
 .sent-note{background:#e4f3e7;color:#22622f;border-radius:8px;padding:12px 14px;font-size:13.5px}.collapsed{border:1px dashed var(--s-line);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--s-mute);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.collapsed b{color:var(--s-ink)}.btn.link{background:none;border:0;padding:0;color:var(--s-brown);text-decoration:underline;font-weight:500;justify-self:start}
 #msg{margin:0;font-size:13px}#msg:empty{display:none}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--s-brown);outline-offset:3px}
+.site-body{gap:20px;padding-top:22px}
+.nx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--s-line);border-radius:10px;background:#fff}
+.nx div{padding:12px 14px;font-size:13px;color:var(--s-mute)}.nx div+div{border-left:1px solid var(--s-line)}
+.nx b{display:block;color:var(--s-ink);font-size:13.5px;margin-bottom:2px}.nx i{font:500 18px var(--display);color:var(--s-brown);font-style:normal;margin-right:6px}
+.i-card{border:1px solid var(--s-line);border-radius:10px;background:#fff;padding:18px 18px 16px;display:grid;gap:12px}.i-card .opt{border:0;padding:0;background:none}
+.i-card .ticks{grid-template-columns:1fr 1fr;gap:6px 14px}.i-card .actions{border-top:1px solid var(--s-line);padding-top:14px}
+.strip.short .media.reel{aspect-ratio:4/3}
+.c-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}.c-head .ask{font-size:13px;color:var(--s-mute);margin:6px 0 0}.c-head .ask b{color:var(--s-ink)}
+.optgrid.c1{grid-template-columns:minmax(0,520px)}.optgrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.optgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.optgrid.cards .opt{padding:14px;gap:8px;display:flex;flex-direction:column}.optgrid.cards .opt:has(input:checked){padding:13px}.optgrid.cards .tag{align-self:flex-start}
+.optgrid.cards h5{min-height:42px}.optgrid.cards .price{font-size:28px}
+.choose{margin-top:auto;border:1px solid var(--s-line);border-radius:6px;text-align:center;font:600 13px var(--ui);padding:8px}
+.opt:has(input:checked) .choose{background:var(--s-brown);color:#fff;border-color:var(--s-brown)}.opt:has(input:disabled) .choose{display:none}
+.shared{font-size:12.5px;color:var(--s-mute);margin:-6px 0 0}
+.acceptbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--s-tint);border-radius:10px;padding:12px 16px}.acceptbar .sel{font-size:14px}.acceptbar .sel b{font-weight:600}
+.pair{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:20px;align-items:stretch}.pair figure{align-content:start}
+.pair .nx{grid-template-columns:1fr;grid-auto-rows:1fr}.pair .nx div{display:flex;flex-direction:column;justify-content:center}.pair .nx div+div{border-left:0;border-top:1px solid var(--s-line)}
+.msgs{min-height:0;max-height:260px}.change{padding-top:18px;gap:14px;align-items:stretch}.change .chat .msgs{flex:1}.summary{gap:10px}
+.formlink{font-size:12.5px;color:var(--s-mute)}.formlink .btn.link{font-size:12.5px}
+@media(max-width:1000px){.optgrid.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.optgrid.cards,.pair,.nx,.i-card .ticks{grid-template-columns:1fr}.nx div+div{border-left:0;border-top:1px solid var(--s-line)}}
 @media(max-width:820px){.hero2,.optgrid,.formpeek,.change{grid-template-columns:1fr}.site-body,.site-top{padding-left:16px;padding-right:16px}.btn{white-space:normal}h3{font-size:26px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 """
@@ -882,6 +903,27 @@ def _plural(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def _next_steps(terms, counter=False):
+    """Three short steps after accepting. Only facts the page already states."""
+    shoot = bool(terms.get('shoot_days'))
+    when = deal_logic.client_date
+    if counter:
+        last = 'On the date in the option you chose.'
+    elif terms.get('deadline'):
+        last = _plural(terms.get('deliverables') or 1, 'video') + ' in your hands by ' + when(terms['deadline']) + '.'
+        if terms.get('phases'):
+            last = 'The last videos by ' + when(terms['phases'][-1]['deadline']) + '.'
+    else:
+        last = 'On the date in this proposal.'
+    steps = [('Choose and accept' if counter else 'Accept here',
+              'Nothing is booked until you accept one option.' if counter else 'One click. Nothing is charged on this page.'),
+             ('I confirm the shoot day' if shoot else 'I confirm the booking', 'By email, after I check the calendar.'),
+             ('Shoot, cuts, delivery' if shoot else 'Edit and delivery', last)]
+    return ('<div class="nx" aria-label="Next steps">' + ''.join(
+        '<div><b><i>' + str(i) + '</i>' + _esc(t) + '</b>' + _esc(d) + '</div>' for i, (t, d) in enumerate(steps, 1)) +
+        '</div>')
+
+
 def _change_chat_html(conn, version, preview, counter_design, change_panel):
     """The studio-assistant change chat that replaced "Explore studio work"."""
     sent = conn.execute("SELECT 1 FROM messages WHERE version_id=? AND direction='inbound'",
@@ -911,7 +953,7 @@ def _change_chat_html(conn, version, preview, counter_design, change_panel):
         if key in st["changed"]:
             return '<del>' + _esc(fmt(key, base.get(key))) + '</del> <ins>' + _esc(fmt(key, terms.get(key))) + '</ins>'
         return _esc(fmt(key, terms.get(key)))
-    turns = [{"sender": "assistant", "text": change_chat.greeting(base)}] + st["turns"]
+    turns = [{"sender": "assistant", "text": change_chat.greeting(base, st.get("asked"))}] + st["turns"]
     msgs = ''.join('<div class="m ' + ('me' if t["sender"] == "client" else 'bot') + '">' + _esc(t["text"]) + '</div>'
                    for t in turns)
     n = len(st["changed"])
@@ -936,9 +978,10 @@ def _change_chat_html(conn, version, preview, counter_design, change_panel):
         '<button class="btn p" type="button" id="cc-send" onclick="sendChange(this)"' + ('' if n and not preview else ' disabled') + '>Send to Alex</button>'
         '<div class="sent" role="status">Sent. Alex will check the calendar and reply with an updated proposal. This proposal stays open until then.</div>'
         '<span class="lock">Nothing changes until I reply. The assistant can\'t agree prices or dates.</span>'
-        '<button class="btn link" type="button" id="cc-reset" onclick="resetChat()"' + ('' if n and not preview else ' hidden') + '>Start over</button></aside>'
-        + ('' if preview else '<div class="collapsed wide"><span><b>Prefer a form?</b> The four things you can change, same as before.</span>'
-           '<button class="btn link" type="button" aria-controls="change-panel" onclick="toggleChange(this)">Open the form</button></div>' + change_panel) +
+        '<button class="btn link" type="button" id="cc-reset" onclick="resetChat()"' + ('' if n and not preview else ' hidden') + '>Start over</button>'
+        + ('' if preview else '<span class="formlink">Prefer a form? '
+           '<button class="btn link" type="button" aria-controls="change-panel" onclick="toggleChange(this)">Open the form</button></span>') +
+        '</aside>' + ('' if preview else change_panel) +
         '</section>')
 
 
@@ -1039,8 +1082,8 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
         strip = ''.join(_media_html('/stock/' + clip, shot='Reel frame', kind='reel', playable=False)
                         for clip in ('bakery.mp4', 'vertical.mp4', 'espresso.mp4'))
     media_column = ('<div class="col"><figure>' + featured + '<figcaption>' + featured_caption +
-                    '</figcaption></figure><div class="strip">' + strip + '</div>'
-                    '<figcaption>Stills from vertical deliverables, so you can picture the format</figcaption></div>')
+                    '</figcaption></figure><div class="strip short">' + strip + '</div>'
+                    '<figcaption>Stills from vertical reels I\'ve delivered</figcaption></div>')
 
     offer_row = conn.execute('SELECT offer_json, as_of FROM offers WHERE id=?', (version['offer_id'],)).fetchone()
     offer = db.uj(offer_row['offer_json']) if offer_row else {}
@@ -1071,7 +1114,16 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
                          (' at ' + _plural(terms['locations'], 'location') if terms.get('locations') else ''))
         if 'revision_rounds' in terms:
             ticks.append(_plural(terms['revision_rounds'], 'revision round') + ' included')
-        return ''.join('<li>' + _esc(t) + '</li>' for t in ticks)
+        return ticks
+
+    def li(items):
+        return ''.join('<li>' + _esc(t) + '</li>' for t in items)
+
+    # On a counter, terms every card shares (shoot day, revision rounds) are said once under the row.
+    all_ticks = [tick_list(db.uj(r['public_terms_json'])) for r in option_rows]
+    shared = ([t for t in all_ticks[0] if all(t in other for other in all_ticks[1:]) and
+               ('shoot day' in t or 'revision round' in t)]
+              if counter_design and len(all_ticks) > 1 else [])
 
     option_cards = []
     accept_labels = {}
@@ -1094,18 +1146,22 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
         checked = row['id'] == selected or len(option_rows) == 1 or row['id'] == accepted
         radio = ('<input type="radio" name="proposal-option" value="' + _esc(row['id']) + '"' +
                  ' data-accept="' + _esc(accept_labels[row['id']]) + '"' +
+                 ' data-pick="' + _esc(headline(terms) + ', ' + money(terms['price_sgd'])) + '"' +
                  (' checked' if checked else '') + (' disabled' if accepted else '') + '>')
         if counter_design:
             body = ('<span class="tag">' + _esc(label) + '</span><h5>' + _esc(headline(terms)) +
                     '</h5><span class="price">' + money(terms['price_sgd']) + '</span>' + fit +
-                    '<ul class="ticks">' + tick_list(terms) + '</ul>')
+                    '<ul class="ticks">' + li(t for t in tick_list(terms) if t not in shared) + '</ul>' +
+                    ('' if preview or accepted or len(option_rows) == 1 else
+                     '<span class="choose" aria-hidden="true">' + ('Chosen' if checked else 'Choose') + '</span>'))
         else:
             body = ('<div class="opt-head"><h5>' + _esc(label) + '</h5><span class="price">' +
                     money(terms['price_sgd']) + '</span></div>' + fit + '<ul class="ticks"><li>' +
-                    _esc(headline(terms)) + '</li>' + tick_list(terms) + '</ul>')
+                    _esc(headline(terms)) + '</li>' + li(tick_list(terms)) + '</ul>')
         option_cards.append('<label class="opt">' + radio + body + '</label>')
     single = len(option_rows) == 1
-    cards_html = ('<div class="' + ('options' if single and not counter_design else 'optgrid') +
+    grid_class = ('optgrid cards c' + str(min(len(option_rows), 4)) if counter_design else 'optgrid')
+    cards_html = ('<div class="' + ('options' if single and not counter_design else grid_class) +
                   '" id="packages" role="radiogroup" aria-label="Proposal options">' +
                   ''.join(option_cards) + '</div>')
     picked = next((r['id'] for r in option_rows if r['id'] == selected), None) or (
@@ -1114,7 +1170,7 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
     action = ('<button class="btn p" disabled>Preview only - not yet released</button>' if preview else
               '<button class="btn p" disabled>Acceptance recorded</button>' if accepted else
               '<form onsubmit="event.preventDefault(); const chosen=document.querySelector(\'input[name=proposal-option]:checked\'); if(chosen) {this.querySelector(\'button\').disabled=true; accept(chosen.value,this.querySelector(\'button\'));} else setMsg(\'Pick an option first.\'); return false"><button class="btn p" id="accept-btn" type="submit">' + _esc(accept_text) + '</button></form>')
-    change_label = 'Request another change' if counter_design else 'Request a change'
+    change_label = 'Ask for another change' if counter_design else 'Ask for a change'
     change_action = ('' if preview or accepted else
                      '<button class="btn g" type="button" aria-controls="change" onclick="jumpToChat()">' +
                      change_label + '</button>')
@@ -1175,26 +1231,46 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
                      'and reference links. On shoot day, plan for a quiet space while I set up.</span></div>'
                      '<div class="row">' + action + '</div></div>')
     elif counter_design:
-        replaced = ''
-        if previous_published and previous_published['published_at']:
-            replaced = ('This replaces the proposal from ' +
-                        datetime.fromtimestamp(previous_published['published_at'], STUDIO_TZ).strftime('%d %b, %H:%M').lstrip('0') + '. ')
         side_media = (featured if picks else
-                      _media_html('/stock/street.mp4', shot='From my recent work: launch teaser, then a follow-up series'))
-        body_html = ('<div class="replacement">' + _esc(replaced) + _esc(hero_intro) + '</div>'
-                     '<div class="row between"><h3>' + _esc(hero_title) + '</h3>' + budget_html + '</div>' +
-                     cards_html + '<div class="row">' + action +
-                     ('' if preview or accepted or single else '<span class="small muted">Pick a card, then accept.</span>') +
-                     '</div>' + ('<div>' + schedule + '</div>' if schedule and selected_terms.get('phases') else '') +
-                     '<div class="hero2"><div>' + side_media + '</div><div class="col"><h4>Not quite right?</h4>'
-                     '<p class="lede">Ask for another change and I\'ll look at it. Nothing is booked until you accept one option.</p>' +
-                     sections + '<div class="row">' + change_action + '</div></div></div>' + change_html)
+                      _media_html('/stock/street.mp4'))
+        side_caption = (featured_caption if picks else 'From my recent work: a launch teaser, then a follow-up series')
+        stamp = version['published_at'] or version['created_at'] or time.time()
+        updated = datetime.fromtimestamp(stamp, STUDIO_TZ).strftime('%d %b').lstrip('0')
+        asked = ''
+        if offer.get('deliverables') and offer.get('deadline'):
+            asked = (' You asked for <b>' + _esc(_plural(offer['deliverables'], 'video') + ' by ' + when(offer['deadline']) +
+                     (' at ' + money(budget) if has_budget else '')) + '</b>.')
+        ways = {2: 'two', 3: 'three', 4: 'four'}.get(len(option_rows))
+        ask_line = ('Updated ' + _esc(updated) + '.' + asked +
+                    (' Here are ' + ways + ' ways to do it.' if ways else ''))
+        picked_row = next((r for r in option_rows if r['id'] == picked), None)
+        pick_text = ''
+        if picked_row:
+            pt = db.uj(picked_row['public_terms_json'])
+            pick_text = _esc(headline(pt)) + ', ' + money(pt['price_sgd'])
+        accept_bar = ('<div class="acceptbar"><span class="sel" id="pick-sel">' +
+                      ('Your pick: <b>' + pick_text + '</b>' if pick_text else 'Choose an option above, then accept.') +
+                      '</span>' + action + '</div>')
+        shared_html = ('<p class="shared">Every option includes ' + _esc(' and '.join(
+            t.replace(' included', '') for t in shared)) + '.</p>' if shared else '')
+        steps = _next_steps(selected_terms, counter=True)
+        body_html = ('<div class="c-head"><div><h3>' + _esc(hero_title) + '</h3><p class="ask">' + ask_line + '</p></div>' +
+                     budget_html + '</div>' + cards_html + shared_html +
+                     (accept_bar if not preview and not single else '<div class="row">' + action + '</div>') +
+                     ('<div>' + schedule + '</div>' if schedule and selected_terms.get('phases') else '') +
+                     '<div class="pair"><figure>' + side_media + '<figcaption>' + _esc(side_caption) +
+                     '</figcaption></figure>' + steps + '</div>' +
+                     (sections and '<div class="col">' + sections + '</div>') + change_html)
     else:
+        card = cards_html
+        if single and not preview:
+            card = ('<div class="i-card">' + cards_html + '<div class="row actions">' + action + change_action +
+                    '</div></div>')
+        else:
+            card = cards_html + '<div class="row">' + action + change_action + '</div>'
         body_html = ('<div class="hero2 top"><div class="col"><h3>' + _esc(hero_title) +
-                     '</h3><p class="lede">' + _esc(hero_intro) + '</p>' + sections + cards_html + schedule +
-                     '<div class="row">' + action + change_action + '</div>' +
-                     '<span class="small muted">Once you accept, I\'ll confirm the booking and the shoot day by email.</span>'
-                     '</div>' + media_column + '</div>' + change_html)
+                     '</h3><p class="lede">' + _esc(hero_intro) + '</p>' + sections + card + schedule +
+                     '</div>' + media_column + '</div>' + _next_steps(selected_terms) + change_html)
     # Confirmed-booking amendments retain their existing renderer and handlers.
     # Library package selectors must obey the same exact preview/release subset.
     allowed_ids = {r['id'] for r in option_rows}
@@ -1336,6 +1412,12 @@ document.querySelectorAll('input[name=proposal-option]').forEach(function (input
   input.addEventListener('change', function () {{
     const btn = document.getElementById('accept-btn');
     if (btn && document.body.dataset.proposalDesign === 'counter') btn.textContent = input.dataset.accept;
+    document.querySelectorAll('input[name=proposal-option]').forEach(function (other) {{
+      const tag = other.closest('.opt') && other.closest('.opt').querySelector('.choose');
+      if (tag) tag.textContent = other.checked ? 'Chosen' : 'Choose';
+    }});
+    const sel = document.getElementById('pick-sel');
+    if (sel && input.dataset.pick) {{ sel.textContent = 'Your pick: '; const b = document.createElement('b'); b.textContent = input.dataset.pick; sel.appendChild(b); }}
   }});
 }});
 // Wireframe media: tap to play or pause, live timecode and scrubber.

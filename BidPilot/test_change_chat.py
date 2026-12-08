@@ -124,3 +124,43 @@ class ChangeChatTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CounterPageTests(unittest.TestCase):
+    """The counter page: four cards in a row, shared terms said once, a pick
+    bar, next steps, and a chat that starts from the client's own ask."""
+
+    def test_counter_page_layout_and_chat_start(self):
+        import core, db, seed_sample_deals as s
+        tmp = tempfile.mkdtemp(prefix="bidpilot-counter-")
+        path = str(Path(tmp) / "t.db")
+        srv, _ = server.make_server(path, port=0)
+        srv.server_close()
+        conn = db.connect(path)
+        core.cap.change_calendar(conn, "hours", {"hours": 30})
+        d, o = s.claim(conn, "cp-1", "Juniper Cafe", "site", "Three promo videos by 23 Dec. Budget S$2,700.",
+                       s.request("Juniper Cafe", deadline="2026-12-23"))
+        s.publish(conn, s.evaluate(conn, d, o))
+        change = core.client_change(conn, d, "Can we make it five videos by 18 Dec, same S$2,700?", "cp-1-change")
+        v2 = s.evaluate(conn, d, change)
+        conn.commit()
+        s.publish(conn, v2)
+        version = conn.execute("SELECT * FROM proposal_versions WHERE id=?", (v2,)).fetchone()
+        page = server.render_client_html(conn, version)
+        options = core.offered_options_of(conn, version)
+        self.assertGreater(len(options), 1)
+        self.assertIn('data-proposal-design="counter"', page)
+        self.assertIn('You asked for <b>5 videos by 18 Dec at S$2,700</b>', page)
+        self.assertIn('class="optgrid cards c' + str(min(len(options), 4)) + '"', page)
+        self.assertEqual(page.count('class="choose"'), len(options))
+        self.assertIn('Every option includes 1 shoot day at 1 location and 2 revision rounds.', page)
+        self.assertNotIn('<li>2 revision rounds included</li>', page)
+        self.assertIn('id="pick-sel"', page)
+        self.assertIn('aria-label="Next steps"', page)
+        self.assertNotIn('Not quite right?', page)
+        self.assertNotIn('class="collapsed', page)
+        self.assertIn('Prefer a form?', page)
+        self.assertIn('You asked for 5 videos by 18 Dec at S$2,700. What else would you like to change?', page)
+        base = change_chat.base_terms(conn, version)
+        self.assertEqual((base["count"], base["deadline"], base["budget"]), (5, "2026-12-18", 2700.0))
+        conn.close()

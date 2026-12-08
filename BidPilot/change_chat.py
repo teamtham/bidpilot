@@ -41,16 +41,33 @@ def dispatch_get(handler, path):
 def base_terms(conn, version):
     """The approved public terms the chat starts from (the client's picked or
     suggested option), plus the client's own budget. Never private figures."""
-    rows = core.offered_options_of(conn, version)
-    chosen = next((r for r in rows if r["id"] == version["selected_option_id"]), None) or (rows[0] if rows else None)
-    terms = db.uj(chosen["public_terms_json"]) if chosen else {}
     offer_row = conn.execute("SELECT offer_json FROM offers WHERE id=?", (version["offer_id"],)).fetchone()
     offer = db.uj(offer_row["offer_json"]) if offer_row else {}
     offer = offer.get("offer", offer)
     budget = offer.get("budget_sgd")
+    budget = float(budget) if isinstance(budget, (int, float)) and not isinstance(budget, bool) else None
+    if starts_from_ask(conn, version):
+        # A counter with no pick yet: start from what the client asked for.
+        return {"count": offer.get("deliverables"), "captions": offer.get("caption_versions"),
+                "deadline": offer.get("deadline"), "budget": budget}
+    rows = core.offered_options_of(conn, version)
+    chosen = next((r for r in rows if r["id"] == version["selected_option_id"]), None) or (rows[0] if rows else None)
+    terms = db.uj(chosen["public_terms_json"]) if chosen else {}
     return {"count": terms.get("deliverables"), "captions": terms.get("caption_versions"),
-            "deadline": terms.get("deadline"),
-            "budget": float(budget) if isinstance(budget, (int, float)) and not isinstance(budget, bool) else None}
+            "deadline": terms.get("deadline"), "budget": budget}
+
+
+def starts_from_ask(conn, version):
+    """True on a counter (several options, none picked) whose offer states the
+    client's own ask: the chat then starts from that ask, not the first card."""
+    if version["selected_option_id"]:
+        return False
+    if len(core.offered_options_of(conn, version)) < 2:
+        return False
+    row = conn.execute("SELECT offer_json FROM offers WHERE id=?", (version["offer_id"],)).fetchone()
+    offer = db.uj(row["offer_json"]) if row else {}
+    offer = offer.get("offer", offer)
+    return bool(offer.get("deliverables") and offer.get("deadline"))
 
 
 def _as_of(conn, version):
@@ -232,12 +249,17 @@ def state(conn, version):
     changed = [k for k in TERM_KEYS if draft.get(k) != base.get(k)]
     ready = bool(changed) and bool(turns) and turns[-1].get("ready", False)
     return {"base": base, "terms": draft, "changed": changed, "turns": turns, "ready": ready,
+            "asked": starts_from_ask(conn, version),
             "client_words": " ".join(_sentence(t["text"]) for t in turns if t["sender"] == "client")}
 
 
-def greeting(base):
+def greeting(base, asked=False):
     if not base.get("count"):
         return "Hi! What would you like to change in this proposal?"
+    if asked:
+        budget = (" at " + _money(base["budget"])) if base.get("budget") else ""
+        return ("You asked for " + describe(dict(base, captions=None)) + budget + ". What else would you like to change? "
+                "I'll put it on a card for you to check before it goes to Alex.")
     return ("Hi! This proposal is " + describe(base) + ". What would you like to change? "
             "I'll put it on a card for you to check before it goes to Alex.")
 
