@@ -164,3 +164,27 @@ class CounterPageTests(unittest.TestCase):
         base = change_chat.base_terms(conn, version)
         self.assertEqual((base["count"], base["deadline"], base["budget"]), (5, "2026-12-18", 2700.0))
         conn.close()
+
+    def test_written_sections_sit_below_the_offer(self):
+        import core, db, seed_sample_deals as s
+        tmp = tempfile.mkdtemp(prefix="bidpilot-initial-")
+        path = str(Path(tmp) / "t.db")
+        srv, _ = server.make_server(path, port=0)
+        srv.server_close()
+        conn = db.connect(path)
+        core.cap.change_calendar(conn, "hours", {"hours": 30})
+        d, o = s.claim(conn, "ip-1", "Bishan Cafe", "site", "Two promos by 25 Dec, no captions. Budget S$2,700.",
+                       s.request("Bishan Cafe", deliverables=2, caption_versions=0, deadline="2026-12-25", budget_sgd=2700))
+        v = s.evaluate(conn, d, o)
+        page = {"headline": "A plan for your launch", "introduction": "Thanks.",
+                "sections": [{"title": "What you need", "body": "Short promos."},
+                             {"title": "Next step", "body": "Review the option below."}], "portfolio": []}
+        conn.execute("UPDATE proposal_versions SET page_json=? WHERE id=?", (json.dumps(page), v))
+        version = conn.execute("SELECT * FROM proposal_versions WHERE id=?", (v,)).fetchone()
+        html = server.render_client_html(conn, version)
+        self.assertLess(html.index('id="accept-btn"'), html.index('What you need'))
+        self.assertIn('<div class="sections">', html)
+        self.assertNotIn('Review the option below.', html)
+        self.assertIn('<li>No captions</li>', html)
+        self.assertNotIn('0 captioned versions', html)
+        conn.close()

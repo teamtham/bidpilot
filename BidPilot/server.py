@@ -849,6 +849,7 @@ h3{font:500 30px/1.1 var(--display);margin:0;text-wrap:balance}h4{font:500 20px 
 .optgrid.cards h5{min-height:42px}.optgrid.cards .price{font-size:28px}
 .choose{margin-top:auto;border:1px solid var(--s-line);border-radius:6px;text-align:center;font:600 13px var(--ui);padding:8px}
 .opt:has(input:checked) .choose{background:var(--s-brown);color:#fff;border-color:var(--s-brown)}.opt:has(input:disabled) .choose{display:none}
+.sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 24px;border-top:1px solid var(--s-line);padding-top:18px}.sections .story h4{font-size:17px}.sections .lede{font-size:13.5px}
 .shared{font-size:12.5px;color:var(--s-mute);margin:-6px 0 0}
 .acceptbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--s-tint);border-radius:10px;padding:12px 16px}.acceptbar .sel{font-size:14px}.acceptbar .sel b{font-weight:600}
 .pair{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:20px;align-items:stretch}.pair figure{align-content:start}
@@ -1056,9 +1057,13 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
     hero_intro = composed["introduction"] or version["draft_body"]
     # Keep all prose in the saved, checked composition. Never invent a shoot
     # slot, first-cut schedule, payment split or budget-fit claim for decoration.
-    sections = ''.join('<div class="story"><h4>' + _esc(s.get('title', '')) +
-                       '</h4><p class="lede">' + _esc(s.get('body', '')) + '</p></div>'
-                       for s in composed['sections'])
+    # The steps strip already says what happens next, so a written "Next step"
+    # section is dropped; the rest sit in one row under the offer.
+    kept = [s for s in composed['sections']
+            if not re.fullmatch(r'\s*next\s+steps?\s*', s.get('title', ''), re.I)]
+    sections = ('<div class="sections">' + ''.join(
+        '<div class="story"><h4>' + _esc(s.get('title', '')) + '</h4><p class="lede">' + _esc(s.get('body', '')) +
+        '</p></div>' for s in kept) + '</div>') if kept else ''
 
     # -- media: QwenWork's confirmed portfolio pick first, stock footage otherwise
     picks = []
@@ -1108,7 +1113,8 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
         if terms.get('phases'):
             ticks.append('Launch videos first, the rest after')
         if 'caption_versions' in terms:
-            ticks.append(_plural(terms['caption_versions'], 'captioned version'))
+            ticks.append(_plural(terms['caption_versions'], 'captioned version')
+                         if terms['caption_versions'] else 'No captions')
         if terms.get('shoot_days'):
             ticks.append(_plural(terms['shoot_days'], 'shoot day') +
                          (' at ' + _plural(terms['locations'], 'location') if terms.get('locations') else ''))
@@ -1260,7 +1266,7 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
                      ('<div>' + schedule + '</div>' if schedule and selected_terms.get('phases') else '') +
                      '<div class="pair"><figure>' + side_media + '<figcaption>' + _esc(side_caption) +
                      '</figcaption></figure>' + steps + '</div>' +
-                     (sections and '<div class="col">' + sections + '</div>') + change_html)
+                     sections + change_html)
     else:
         card = cards_html
         if single and not preview:
@@ -1269,8 +1275,8 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
         else:
             card = cards_html + '<div class="row">' + action + change_action + '</div>'
         body_html = ('<div class="hero2 top"><div class="col"><h3>' + _esc(hero_title) +
-                     '</h3><p class="lede">' + _esc(hero_intro) + '</p>' + sections + card + schedule +
-                     '</div>' + media_column + '</div>' + _next_steps(selected_terms) + change_html)
+                     '</h3><p class="lede">' + _esc(hero_intro) + '</p>' + card + schedule +
+                     '</div>' + media_column + '</div>' + sections + _next_steps(selected_terms) + change_html)
     # Confirmed-booking amendments retain their existing renderer and handlers.
     # Library package selectors must obey the same exact preview/release subset.
     allowed_ids = {r['id'] for r in option_rows}
