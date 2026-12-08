@@ -41,14 +41,39 @@ h1,h2,h3,h4,p{margin:0}
 .card-deal .sub{font-size:12px;color:var(--mute)}
 .card-deal[aria-current="true"]{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
 .card-deal.test{opacity:.65}
-.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--soft);color:var(--mute);white-space:nowrap}
-.chip.ok{background:var(--green-soft);color:var(--green)}.chip.warn{background:var(--amber-soft);color:var(--amber)}.chip.bad{background:var(--red-soft);color:var(--red)}.chip.info{background:var(--blue-soft);color:var(--blue)}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:2px 8px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.chip.ok{background:var(--green-soft);color:var(--green)}.chip.warn{display:inline-block;border-radius:4px;padding:2px 8px;background:var(--amber-soft);color:var(--amber)}.chip.bad{background:var(--red-soft);color:var(--red)}.chip.info{background:var(--blue-soft);color:var(--blue)}.chip.est{background:#eee8fb;color:#5a3d9e}.chip.picked{background:#d6f0f2;color:#0a5f6d}
 .week{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
 .meter{height:6px;border-radius:999px;background:var(--soft);margin:6px 0;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--teal)}
 .main{display:flex;flex-direction:column;gap:16px;min-width:0}
 .head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .head h1{font-size:26px;line-height:1.2;font-weight:600}
+.wants span{display:block;font-size:13px;color:var(--mute)}.wants b{display:block;font-size:22px;line-height:1.35}.wants q{display:block;margin-top:4px;font-size:13px;color:var(--mute)}
+.wants b{font-style:italic}
+.ba{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.ba>i{align-self:center;font-style:normal;font-size:24px;color:var(--mute)}
+.ba-box{flex:1 1 240px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:6px}.ba-box>span{font-weight:600;font-size:12px}
+.ba-box.now{border:1.5px solid var(--teal);background:#f3faf8}
+.ba-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px}.ba-row strong{font-size:16px;font-weight:600;color:var(--mute)}.ba-box.now strong{color:var(--ink)}
+.ba-row em{font-style:normal;font-size:12px;font-weight:700;background:var(--teal-soft);color:var(--teal);border-radius:4px;padding:1px 8px;white-space:nowrap}
+.gapcard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:18px 20px}
+.gapcol{display:flex;flex-direction:column;gap:6px;min-width:0}.gapcol+.gapcol{border-left:1px solid var(--soft);padding-left:24px}
+.gaphead{display:flex;align-items:center;gap:10px}.gaphead i{flex:none;width:36px;height:36px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center}.gaphead h3{margin:0;font-size:18px;font-weight:700}
+.gapnum{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;font-weight:700}.gapnum b{font-size:40px;line-height:1.15;font-variant-numeric:tabular-nums}
+.gapnum span{display:inline-flex;align-items:center;gap:6px}.gapnum i{width:14px;height:14px;border-radius:50%;background:currentColor;display:inline-flex;align-items:center;justify-content:center}.gapnum i:after{content:'✓';color:#fff;font-style:normal;font-size:9px}
+.gapcol.ok .gapnum{color:var(--green)}.gapcol.bad .gapnum{color:var(--red)}.gapcol.bad .gapnum i:after{content:'!'}
+.mini{display:grid;grid-template-columns:84px minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:12px;color:var(--mute)}.mini u{display:block;height:8px;border-radius:4px;background:#b8c2be}.mini b{font-size:14px;color:var(--ink);text-align:right}
+.gapcol.ok .mini u.main-bar{background:var(--green)}.gapcol.bad .mini u.main-bar{background:var(--red)}
+.step{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.step-h{display:flex;align-items:center;gap:10px;min-height:32px}.step-h i{flex:none;width:28px;height:28px;border-radius:50%;background:#e3e8e6;color:#3d4945;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}.step-h h3{margin:0;font-size:16px;font-weight:700;flex:1}
+.ocards{display:flex;flex-wrap:wrap;gap:12px}.ocard{flex:1 1 220px;min-width:0;border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ocard.on{border-color:var(--teal);background:#f3faf8}.ocard label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.ocard input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--teal)}
+.ocard .onm{display:block;font-weight:700}.ocard .opr{display:block;font-size:20px;font-weight:700;line-height:1.4}.ocard .opt-pt{display:flex;gap:6px;margin-top:4px;font-size:15px;font-weight:600;line-height:1.4}
+.ocard .link{margin:auto 0 0 28px;align-self:flex-start;font-size:13px}.ocard .fit-no{margin-left:28px;font-size:13px}
+.pencil{flex:none;width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:6px;color:#3d4945}
+.step .sim{display:flex;align-items:center;gap:12px}.step .sim b{flex:1}
+.step textarea{min-height:88px}
+.sendrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.sendrow .acts2{margin-left:auto;display:flex;gap:10px}.sendrow .btn{min-height:44px}.passline{color:var(--green);font-weight:600;font-size:13px}
 .meta{color:var(--mute);font-size:13px;margin-top:4px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;box-shadow:var(--shadow);min-width:0}
 .panel>h3,.ph{font-size:13px;font-weight:600;color:var(--mute);margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:center}
@@ -206,7 +231,8 @@ td.hi{background:var(--amber-soft);color:var(--amber);font-weight:600}
  .rail{display:none;position:static;max-height:none}
  .rail.open{display:flex}
  .railbtn{display:inline-block}
- .cols,.cal{grid-template-columns:minmax(0,1fr)}
+ .cols,.cal,.gapcard{grid-template-columns:minmax(0,1fr)}
+ .gapcol+.gapcol{border-left:0;padding-left:0;border-top:1px solid var(--soft);padding-top:18px}
  .figs{grid-template-columns:repeat(2,minmax(0,1fr))}
  .chart{gap:4px}
  .tl li{grid-template-columns:1fr}
@@ -333,9 +359,9 @@ function freeBefore(by){var t=0;weeksUpTo(by).forEach(function(w){t+=liveFree(w)
 /* ---------- status ---------- */
 function stat(d){switch(d.phase){
  case 'counter':return d.stale?['Needs fresh estimate','warn']:['Counter ready','warn'];
- case 'review':return d.stale?['Needs fresh estimate','warn']:(d.v&&d.v.outbound_status==='blocked'?['Draft blocked','bad']:['Ready for review','warn']);
- case 'incomplete':return ['Incomplete brief',''];case 'estimate':return ['Needs your estimate','warn'];case 'nofit':return ['Doesn’t fit','bad'];
- case 'sent':return d.v&&d.v.accepted_at?['Client picked an option','warn']:['Waiting on client','info'];
+ case 'review':return d.stale?['Needs fresh estimate','warn']:(d.v&&d.v.outbound_status==='blocked'?['Draft blocked','bad']:['Ready for review','info']);
+ case 'incomplete':return ['Incomplete brief',''];case 'estimate':return ['Needs your estimate','est'];case 'nofit':return ['Doesn’t fit','bad'];
+ case 'sent':return d.v&&d.v.accepted_at?['Client picked an option','picked']:['Waiting on client',''];
  case 'booked':return ['Booked','ok'];case 'rejected':return ['Rejected',''];default:return ['Test data','']}}
 function headChip(d){
  if(d.phase==='counter'||d.phase==='review'){if(d.stale)return ['Needs a fresh estimate','warn'];return d.est&&d.est.fit?['Fits as asked','ok']:['Doesn’t fit as asked','bad']}
@@ -449,9 +475,12 @@ function checks(d){
   if(c&&!c.safe.ok&&cleanDraft(d))h+='<div class="row" style="margin-top:0"><button class="btn" data-act="clean">Use the clean draft</button></div>'}
  else h='';
  var lab2=d.phase==='info'?'Approve and send question':'Approve and send';
+ var counter=d.phase==='counter'||d.phase==='review',passed=c&&c.safe.ok&&c.price.ok;
+ if(counter){h='';if(c&&!passed){if(!c.safe.ok)h+=row(c.safe,'Safe to send','');if(!c.price.ok)h+=row(c.price,'Price matches the estimate','');if(!c.safe.ok&&cleanDraft(d))h+='<div class="row" style="margin-top:0"><button class="btn" data-act="clean">Use the clean draft</button></div>'}}
  if(S.confirm&&S.confirm.deal===d.id){
   var n=d.phase==='info'?0:ticked(d).length;
   h+='<div class="confirm"><b>'+(S.confirm.kind==='approve'?(d.phase==='info'?'Send this question to '+esc(d.client)+'?':'Checks passed. Send '+n+' option'+(n===1?'':'s')+' to '+esc(d.client)+'?'):'Reject this deal?')+'</b><p class="note" style="margin:4px 0 8px">'+(S.confirm.kind==='approve'?(d.phase==='info'?'The client gets your question. Nothing else goes out.':'This creates the client’s private proposal page. Only the ticked options are shown to them.'):'Nothing is sent to the client. The deal moves to Closed and keeps its history.')+'</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="'+(S.confirm.kind==='approve'?'doApprove':'doReject')+'"'+(S.busy?' disabled':'')+'>'+(S.confirm.kind==='approve'?'Yes, send':'Yes, reject')+'</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
+ else if(counter)h+='<div class="sendrow">'+(passed?'<span class="passline">✓ Safe to send, price matches</span>':c?'':'<span class="note">Checked when you press Approve and send.</span>')+'<span class="acts2"><button class="btn danger" data-act="reject">Reject</button><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button></span></div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'');
  else h+='<div class="row"><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button>'+(d.phase==='info'?'':'<button class="btn danger" data-act="reject">Reject</button>')+'</div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'<p class="lock">'+(d.phase==='info'?'Nothing goes out before you approve.':'Runs the checks, then creates the client’s private proposal page. Nothing goes out before you approve.')+'</p>');
  return h}
 function draftText(d){if(S.drafts[d.id]!=null)return S.drafts[d.id];if(d.phase==='info')return d.question||'';return d.v?d.v.draft:''}
@@ -590,8 +619,82 @@ function changePanel(d){
   +(delta!=null?'<div class="fig delta"><span>The change costs</span><b>'+(delta>=0?'+':'−')+money(Math.abs(delta))+'</b></div>':'')+'</div>';
  return '<section class="panel chg"><h3><span>What changed since '+esc(was)+'</span></h3>'+(rows?'<table><thead><tr><th>Item</th><th>Was</th><th>Now</th></tr></thead><tbody>'+rows+'</tbody></table>':'')
   +figs+'<p class="note">'+esc(note)+'</p><div class="rec'+cls+'"><b>Suggested: '+esc(title)+'</b><span>'+esc(why)+'</span><span class="note">The engine only suggests. You decide below.</span></div></section>'}
+/* ---------- counter ready and ready for review: what they want, time and money, three steps ---------- */
+var UNIT={deliverables:'video',caption_versions:'captioned version',shoot_days:'shoot day',locations:'location',revision_rounds:'revision round'};
+function changeText(f){
+ var u=UNIT[f.field];
+ if(u&&f.old!=null&&f.new!=null){var n=f.new-f.old,a=Math.abs(n);return a+(n>0?' extra ':' fewer ')+u+(a===1?'':'s')}
+ if(f.field==='deadline'&&f.new)return 'Delivery by '+lab(f.new)+(f.old?' instead of '+lab(f.old):'');
+ if(f.field==='budget_sgd'&&f.new!=null)return 'A budget of '+money(f.new)+(f.old!=null?' instead of '+money(f.old):'');
+ return (CHG_FIELD[f.field]||words(f.field))+': '+(f.new==null||f.new===''?'not given':String(f.new).replace(/_/g,' '))}
+/* A requirement as a short phrase. Money fields are left out of the before/after card. */
+function reqText(k,x){
+ var none=x==null||x===''||x===false||x===0||x==='none';
+ if(k==='caption_versions')return none?'No captions':x+' captioned version'+(x===1?'':'s');
+ if(UNIT[k])return none?'No '+UNIT[k]+'s':x+' '+UNIT[k]+(x===1?'':'s');
+ if(k==='deadline')return none?'No deadline':'Delivery by '+lab(x);
+ if(k==='editing_level')return none?'No editing':(PLAIN.editing_level[x]||words(x)+' edit');
+ if(k==='scripting')return none?'No scripting':(PLAIN.scripting[x]||words(x));
+ if(k==='production_mode')return PLAIN.production_mode[x]||words(x||'not given');
+ if(k==='graphics')return none?'No graphics':x===true?'Graphics':words(x);
+ return words(k)+': '+(none?'none':words(x))}
+function reqTag(f){
+ if(UNIT[f.field]&&f.old&&f.new!=null){var n=f.new-f.old,a=Math.abs(n);return (n>0?'+':'−')+a+' '+(f.field==='caption_versions'?'caption'+(a===1?'':'s'):UNIT[f.field]+(a===1?'':'s'))}
+ return (f.old==null||f.old===''||f.old===false||f.old===0||f.old==='none')?'New':'Changed'}
+function beforeAfter(d,ch){
+ return '<section class="panel wants"><span>'+esc(d.client)+(d.said?' said':' asked for a change')+'</span>'+(d.said?'<b>“'+esc(d.said)+'”</b>':'')
+ +'<div class="ba"><div class="ba-box"><span>Before</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.old))+'</strong></div>'}).join('')+'</div><i aria-hidden="true">→</i>'
+ +'<div class="ba-box now"><span>After</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.new))+'</strong><em>'+esc(reqTag(f))+'</em></div>'}).join('')+'</div></div></section>'}
+function wantsCard(d){
+ var c=d.v&&d.v.comparison,ch=(c&&c.is_revision&&c.changed_fields)||[];
+ var reqs=ch.filter(function(f){return !/_sgd$/.test(f.field)});if(reqs.length)return beforeAfter(d,reqs);
+ var text=ch.length?ch.map(changeText).join(', '):(d.ask?d.ask.videos+' video'+(d.ask.videos===1?'':'s')+(d.ask.by?' by '+lab(d.ask.by):''):'');
+ if(!text)return '';
+ return '<section class="panel wants"><span>'+esc(d.client)+' wants</span><b>“'+esc(text)+'”</b>'+(d.said?'<q>“'+esc(d.said)+'”</q>':'')+'</section>'}
+var ICON_CLOCK='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3d4945" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>';
+var ICON_DOLLAR='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3d4945" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M15.5 8.2c-.6-1.1-1.9-1.7-3.5-1.7-2 0-3.4 1-3.4 2.6 0 3.6 7 1.9 7 5.6 0 1.7-1.5 2.8-3.6 2.8-1.7 0-3.1-.7-3.7-1.9"/></svg>';
+var ICON_PENCIL='<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
+function gapCol(icon,title,state,num,words2,bars){
+ var top=Math.max.apply(null,bars.map(function(x){return x[1]||0}).concat(1));
+ return '<div class="gapcol'+(state?' '+state:'')+'"><div class="gaphead"><i aria-hidden="true">'+icon+'</i><h3>'+title+'</h3></div>'
+ +'<div class="gapnum"'+(state==='bad'?' role="alert"':'')+'><b>'+num+'</b>'+(words2?'<span>'+(state?'<i aria-hidden="true"></i>':'')+words2+'</span>':'')+'</div>'
+ +bars.map(function(x,i){return '<div class="mini"><span>'+x[0]+'</span><div><u'+(i?'':' class="main-bar"')+' style="width:'+Math.round(Math.max(0,x[1]||0)/top*100)+'%"></u></div><b>'+x[2]+'</b></div>'}).join('')+'</div>'}
+function gaps(d){
+ var e=d.est,gap=e.free-e.need,short=gap<-0.05,price=d.ask.price;
+ var hours=gapCol(ICON_CLOCK,'Hours',short?'bad':'ok',short?'−'+Math.max(1,Math.round(-gap))+' h':'+'+Math.round(gap)+' h',short?'short':'to spare',[['Needed',e.need,Math.round(e.need)+' h'],['Available',e.free,Math.round(e.free)+' h']]);
+ var under=price!=null&&price<e.lowest-0.5,off=price!=null&&!under&&(d.v.reason_codes||[]).indexOf('OVER_DISCOUNT_LIMIT')>-1;
+ var lowest=['Your minimum',e.lowest,money(Math.round(e.lowest))],cost;
+ if(price==null)cost=gapCol(ICON_DOLLAR,'Budget','','Not given','',[['Offered',0,'—'],lowest]);
+ else{var offered=['Offered',price,money(price)];
+  cost=under?gapCol(ICON_DOLLAR,'Budget','bad','−'+money(Math.round(e.lowest-price)),'under your minimum',[offered,lowest])
+   :off?gapCol(ICON_DOLLAR,'Budget','bad','−'+money(Math.round(e.list-price)),'past your discount limit',[offered,['Your price',e.list,money(Math.round(e.list))]])
+   :gapCol(ICON_DOLLAR,'Budget','ok','+'+money(Math.max(0,Math.round(price-e.lowest))),'above your minimum',[offered,lowest])}
+ return '<section class="panel gapcard">'+hours+cost+'</section>'}
+function step(n,title,body,extra){return '<section class="step"><div class="step-h"><i aria-hidden="true">'+n+'</i><h3>'+title+'</h3>'+(extra||'')+'</div>'+body+'</section>'}
+function optionCards(d){
+ var t=tickset(d);
+ return '<div class="ocards">'+d.opts.map(function(o){var on=o.ok&&t[o.id];
+  return '<div class="ocard'+(on?' on':'')+(o.ok?'':' nofit')+'"><label><input type="checkbox" data-act="tick" data-opt="'+o.id+'"'+(on?' checked':'')+(o.ok?'':' disabled')+'><span><span class="onm">'+esc(o.name)+'</span><span class="opr">'+money(o.price)+'</span>'
+  +o.desc.split(', ').map(function(p){return '<span class="opt-pt"><span aria-hidden="true">•</span><span>'+esc(p)+'</span></span>'}).join('')+'</span></label>'
+  +(o.ok||o.left==null?'':'<span class="fit-no">Doesn’t fit: short by '+n1(o.short)+' h before '+lab(o.by)+'</span>')
+  +'<button class="link" data-act="preview" data-opt="'+o.id+'">Preview on calendar</button></div>'}).join('')+'</div>'}
+function workRow(d){
+ var list=d.raw.similar_work||[];
+ if(!list.length)return '<p class="note">Nothing in your portfolio library yet. Add work in Studio tools, Portfolio library.</p>';
+ var s=list[(S.sim[d.id]||0)%list.length];
+ return '<div class="sim"><div class="thumb" aria-hidden="true">Reel</div><b>'+esc(s.title)+'</b>'+(list.length>1?'<button class="btn sm" data-act="sim">Change</button>':'')+'</div>'}
+function counterView(d){
+ var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div></div>';
+ h+=wantsCard(d);
+ if(d.stale)h+=staleBlock(d);
+ if(d.est&&d.ask)h+=gaps(d);
+ h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
+ h+=step(2,'Show them similar work',workRow(d));
+ h+=step(3,'Check the message and send','<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea><div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function dealView(d){
  if(!d)return '<div class="main"><section class="panel"><h3>No deals yet</h3><p>New Hashmeta inquiries appear here after QwenWork claims them.</p></section></div>';
+ if((d.phase==='counter'||d.phase==='review')&&d.v)return counterView(d);
  var h='<div class="main">'+head(d);
  if(d.phase==='test')return h+'<section class="panel"><h3>Test data</h3><p>This deal comes from an evaluation run. It is kept out of your queue and your calendar.</p><div class="row"><button class="btn" data-act="showTest">Hide test data</button></div></section></div>';
  if(d.phase==='booked')return h+'<section class="sent" style="background:var(--green-soft)"><b>Booked</b><span>You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.</span>'+(d.v&&d.v.accepted_option&&d.v.accepted_option.terms?'<span>Client accepted: '+esc(optLabel(d.v.accepted_option.terms))+'.</span>':'')+'<div class="row" style="margin-top:4px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button></div></section>'+coll('hist','History',histHtml(d))+'</div>';
@@ -783,6 +886,7 @@ document.addEventListener('click',async function(e){
    r=await api('/api/capacity-preview',{version_id:d.v.version_id,option_id:b.dataset.opt});
    if(S.prev&&S.prev.opt===b.dataset.opt){S.prev.data=r.ok?r:{ok:false,fits:false,error:r.message||'This option no longer fits your calendar.',weeks:[]};render()}break;
   case 'closePrev':S.prev=null;render();break;
+  case 'editDraft':v=document.getElementById('draft');if(v){v.focus();v.setSelectionRange(v.value.length,v.value.length)}break;
   case 'sim':S.sim[d.id]=(S.sim[d.id]||0)+1;render();break;
   case 'clean':S.drafts[d.id]=cleanDraft(d);delete S.check[d.id];render();break;
   case 'approve':
