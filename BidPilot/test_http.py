@@ -242,15 +242,17 @@ class HttpTests(unittest.TestCase):
             self.assertNotIn(banned, html)
 
     # -- C5: what-changed comparison + needs-info (founder-only) -------------
-    def test_founder_dashboard_serves_what_changed_and_incomplete_briefs(self):
+    def test_founder_dashboard_serves_what_changed_without_incomplete_or_test_states(self):
         status, html = self.get("/")
         self.assertEqual(status, 200)
         # Changed terms show inline in the Brief ("was ..."); older briefs with
         # missing items say so; plain-language warnings replace codes.
-        for marker in ("(was ", "changed_fields", "Incomplete brief", "Not given yet",
+        # Incomplete briefs and test data never show as deals.
+        for marker in ("(was ", "changed_fields", "Not given yet",
                        "of 11 given", "Not enough time before", "Price is under your minimum"):
             self.assertIn(marker, html)
-        for gone in ("Needs info", "I need a bit more before I can price this"):
+        for gone in ("Needs info", "I need a bit more before I can price this",
+                     "Incomplete brief", "Test data"):
             self.assertNotIn(gone, html)
 
     def test_client_page_never_exposes_comparison_or_needs_info(self):

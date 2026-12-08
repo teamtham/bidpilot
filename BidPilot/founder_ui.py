@@ -40,7 +40,6 @@ h1,h2,h3,h4,p{margin:0}
 .card-deal b{font-weight:600}
 .card-deal .sub{font-size:12px;color:var(--mute)}
 .card-deal[aria-current="true"]{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
-.card-deal.test{opacity:.65}
 .chip{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:2px 8px;background:var(--soft);color:var(--mute);white-space:nowrap}
 .chip.ok{background:var(--green-soft);color:var(--green)}.chip.warn{display:inline-block;border-radius:4px;padding:2px 8px;background:var(--amber-soft);color:var(--amber)}.chip.bad{background:var(--red-soft);color:var(--red)}.chip.info{background:var(--blue-soft);color:var(--blue)}.chip.est{background:#eee8fb;color:#5a3d9e}.chip.picked{background:#d6f0f2;color:#0a5f6d}
 .week{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
@@ -70,6 +69,9 @@ h1,h2,h3,h4,p{margin:0}
 .ocard.on{border-color:var(--teal);background:#f3faf8}.ocard label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.ocard input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--teal)}
 .ocard .onm{display:block;font-weight:700}.ocard .opr{display:block;font-size:20px;font-weight:700;line-height:1.4}.ocard .opt-pt{display:flex;gap:6px;margin-top:4px;font-size:15px;font-weight:600;line-height:1.4}
 .ocard .link{margin:auto 0 0 28px;align-self:flex-start;font-size:13px}.ocard .fit-no{margin-left:28px;font-size:13px}
+.ocard.ro{gap:2px}.ocard.ro .opt-pt{margin-top:2px}.ocard.off{opacity:.55}.ocard .picked{font-style:normal;font-size:12px;font-weight:700;background:var(--teal);color:#fff;border-radius:4px;padding:1px 8px;margin-left:8px;vertical-align:1px}
+.stcard{border-radius:8px;padding:14px 16px;display:grid;gap:6px;border:1px solid var(--line);background:var(--card)}.stcard>b{font-size:16px}.stcard.ok{background:var(--green-soft);border-color:#b7dcc4;color:var(--green)}.stcard.bad{background:var(--red-soft);border-color:#f1c4bf;color:var(--red)}.stcard.picked{background:#f3faf8;border-color:var(--teal);color:var(--teal)}.stcard.wait{background:var(--blue-soft);border-color:#c3d8ef;color:var(--blue)}.stcard.closed{background:var(--soft);color:var(--mute)}.stcard .slink{display:grid;gap:8px;margin-top:4px}
+.plink{display:block;background:var(--card);color:var(--ink);padding:6px 8px;border:1px solid var(--line);border-radius:4px;font-size:12px;overflow-wrap:anywhere}.orrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--soft);padding-top:12px}.gapcard.dim{opacity:.7}
 .pencil{flex:none;width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:6px;color:#3d4945}
 .step .sim{display:flex;align-items:center;gap:12px}.step .sim b{flex:1}
 .step textarea{min-height:88px}
@@ -277,7 +279,7 @@ var FIELD={'offer.budget_sgd':'Budget','budget_sgd':'Budget','offer.deadline':'D
 var IC={"grid":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>","tag":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"1.2\"/></svg>","doc":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4M9 12h6M9 16h6\"/></svg>","chat":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16v11H9l-5 4z\"/></svg>","tool":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z\"/></svg>","list":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01\"/></svg>"};
 
 var ST=null,SNAP='';
-var S={tab:'deals',sub:null,deal:null,rail:false,notes:false,showTest:false,prev:null,hi:null,confirm:null,toast:'',open:{brief:true},win:0,pf:'all',sim:{},tick:{},drafts:{},check:{},qty:{},busy:false,more:{}};
+var S={tab:'deals',sub:null,deal:null,rail:false,notes:false,prev:null,hi:null,confirm:null,toast:'',open:{brief:true},win:0,pf:'all',sim:{},tick:{},drafts:{},check:{},qty:{},busy:false,more:{}};
 
 /* ---------- server ---------- */
 async function api(path,data){
@@ -308,7 +310,7 @@ function build(){
  WEEKS=(ST.capacity&&ST.capacity.weeks)||[];
  var byClient={},c=0;JOBS=[];
  ((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){var k=j.deal_id;if(!byClient[k]){byClient[k]={id:k,client:j.client,c:(c++%3)+1,h:{},deal:k};JOBS.push(byClient[k])}byClient[k].h[j.week]=(byClient[k].h[j.week]||0)+j.hours});
- ST.deals.forEach(function(raw){var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
+ ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info')return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
  if(!S.deal||!DEALS[S.deal]){var first=ORDER.map(function(k){return DEALS[k]}).filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1})[0]||DEALS[ORDER[0]];S.deal=first?first.id:null}}
 function model(raw){
  var v=latest(raw),off=(raw.offers.length?raw.offers[raw.offers.length-1].offer:null)||{},d={raw:raw,v:v,id:raw.deal_id,client:raw.client};
@@ -318,11 +320,9 @@ function model(raw){
  d.src=SRC[raw.source]||raw.source;d.rcv=when(raw.created_at);
  d.ask=off.deliverables?{videos:off.deliverables,by:off.deadline,price:off.budget_sgd,text:(NW[off.deliverables]||off.deliverables)+' video'+(off.deliverables===1?'':'s')+' by '+(off.deadline?lab(off.deadline):'the deadline')}:null;
  var p=raw.phase;
- if(raw.is_test)d.phase='test';
- else if(p==='counter_ready')d.phase='counter';
+ if(p==='counter_ready')d.phase='counter';
  else if(p==='ready_for_review')d.phase='review';
  else if(p==='draft_blocked'||p==='needs_fresh_estimate')d.phase=(v&&v.verdict==='counter')?'counter':'review';
- else if(p==='needs_info')d.phase='incomplete';   // older briefs sent before every item was required
  else if(p==='no_fit')d.phase='nofit';
  else if(p==='needs_estimate'||p==='new')d.phase='estimate';
  else if(p==='sent'||p==='client_picked'||p==='change_requested')d.phase='sent';
@@ -360,17 +360,17 @@ function freeBefore(by){var t=0;weeksUpTo(by).forEach(function(w){t+=liveFree(w)
 function stat(d){switch(d.phase){
  case 'counter':return d.stale?['Needs fresh estimate','warn']:['Counter ready','warn'];
  case 'review':return d.stale?['Needs fresh estimate','warn']:(d.v&&d.v.outbound_status==='blocked'?['Draft blocked','bad']:['Ready for review','info']);
- case 'incomplete':return ['Incomplete brief',''];case 'estimate':return ['Needs your estimate','est'];case 'nofit':return ['Doesn’t fit','bad'];
+ case 'estimate':return ['Needs your estimate','est'];case 'nofit':return ['Doesn’t fit','bad'];
  case 'sent':return d.v&&d.v.accepted_at?['Client picked an option','picked']:['Waiting on client',''];
- case 'booked':return ['Booked','ok'];case 'rejected':return ['Rejected',''];default:return ['Test data','']}}
+ case 'booked':return ['Booked','ok'];case 'rejected':return ['Rejected',''];default:return ['Rejected','']}}
 function headChip(d){
  if(d.phase==='counter'||d.phase==='review'){if(d.stale)return ['Needs a fresh estimate','warn'];return d.est&&d.est.fit?['Fits as asked','ok']:['Doesn’t fit as asked','bad']}
  return stat(d)}
-function railCard(d){var t=stat(d);return '<button class="card-deal'+(d.phase==='test'?' test':'')+'" data-act="open" data-id="'+d.id+'"'+(S.deal===d.id?' aria-current="true"':'')+'><b>'+esc(d.client)+'</b><span class="sub">'+esc(d.rcv)+' · '+esc(d.src)+'</span><span class="chip '+t[1]+'">'+t[0]+'</span></button>'}
+function railCard(d){var t=stat(d);return '<button class="card-deal" data-act="open" data-id="'+d.id+'"'+(S.deal===d.id?' aria-current="true"':'')+'><b>'+esc(d.client)+'</b><span class="sub">'+esc(d.rcv)+' · '+esc(d.src)+'</span><span class="chip '+t[1]+'">'+t[0]+'</span></button>'}
 function rail(){
  var all=ORDER.map(function(k){return DEALS[k]});
- var real=all.filter(function(d){return d.phase!=='test'}),tests=all.filter(function(d){return d.phase==='test'});
- var need=real.filter(function(d){return ['review','counter','incomplete','estimate','nofit'].indexOf(d.phase)>-1});
+ var real=all;
+ var need=real.filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1});
  var prog=real.filter(function(d){return ['sent','booked'].indexOf(d.phase)>-1});
  var closed=real.filter(function(d){return d.phase==='rejected'});
  var w=WEEKS[weekIdx()],f=w?liveFree(w):0,c=w?w.budget_hours:0,pct=c?Math.min(100,Math.max(0,(c-f)/c*100)):0;
@@ -378,8 +378,7 @@ function rail(){
  +'<h2>This week</h2><div class="week">'+(w?'Week of '+lab(monday(w.week))+': <b>'+n1(f)+' h free</b> of '+n1(c)+' h':'No calendar weeks yet')+'<div class="meter"><i style="width:'+pct+'%"></i></div><button class="link" data-act="tab" data-tab="calendar">Open the calendar</button></div>'
  +'<h2>Needs you <span>'+need.length+'</span></h2>'+need.map(railCard).join('')
  +'<h2>In progress <span>'+prog.length+'</span></h2>'+prog.map(railCard).join('')
- +'<h2>Closed <span>'+closed.length+'</span></h2>'+closed.map(railCard).join('')
- +'<h2>Test data <button class="link" data-act="showTest">'+(S.showTest?'Hide':'Show')+' ('+tests.length+')</button></h2>'+(S.showTest?tests.map(railCard).join(''):'')+'</nav>'}
+ +'<h2>Closed <span>'+closed.length+'</span></h2>'+closed.map(railCard).join('')+'</nav>'}
 
 /* ---------- estimate ---------- */
 function figs(d){var e=d.est;return '<div class="figs"><div class="fig"><span>Hours needed</span><b>'+n2(e.need)+' h</b></div><div class="fig"><span>Free hours before '+lab(d.ask.by)+'</span><b>'+n2(e.free)+' h</b></div><div class="fig"><span>List price</span><b>'+money(e.list,1)+'</b></div><div class="fig"><span>Lowest you’d accept</span><b>'+money(e.lowest,1)+'</b></div></div>'}
@@ -559,7 +558,7 @@ function sentCard(d){
  return '<section class="sent"><b>Sent to '+esc(d.client)+'</b><span>Their private proposal page is ready.</span>'+(url?'<code>'+esc(url)+'</code><div class="row" style="margin-top:4px"><button class="btn pri" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<span class="note">The link was created before links were stored. Reissue it from History if you need it.</span>')
  +(picked?'<span><b>'+esc(d.client)+' picked '+esc(optLabel(v.accepted_option.terms))+'.</b></span><div class="row" style="margin-top:0"><button class="btn pri" data-act="confirmBooking">Confirm booking</button></div>':'')
  +'<span>Booking only becomes final when you confirm it.</span></section>'}
-function optLabel(t){var m=(latestMeta()[t.option_id])||{};var desc=(t.phases&&t.phases.length>1)?t.phases.map(function(p,i){return p.deliverables+(i?' more':' video'+(p.deliverables===1?'':'s'))+' by '+lab(p.deadline)}).join(', '):t.deliverables+' videos by '+lab(t.deadline);return (m.label||t.option_id)+': '+desc+', '+money(t.price_sgd)}
+function optLabel(t){var m=(latestMeta()[t.option_id])||{};var desc=(t.phases&&t.phases.length>1)?t.phases.map(function(p,i){return p.deliverables+(i?' more':' video'+(p.deliverables===1?'':'s'))+' by '+lab(p.deadline)}).join(', '):t.deliverables+' video'+(t.deliverables===1?'':'s')+' by '+lab(t.deadline);return (m.label||t.option_id)+': '+desc+', '+money(t.price_sgd)}
 function latestMeta(){var d=DEALS[S.deal],m={};((d&&d.v&&d.v.option_meta)||[]).forEach(function(x){m[x.option_id]=x});return m}
 function whyUnpriced(d){
  var off=(d.raw.offers.length?d.raw.offers[d.raw.offers.length-1].offer:{})||{},u=(d.v&&d.v.unpriced)||{},miss=(u.missing||[]).join(' ');
@@ -575,22 +574,19 @@ function liveEst(d){
  return {need:t.h,free:free,fit:t.h<=free+1e-9,list:t.p,lowest:null,rate:t.h?t.p/t.h:0,past:0,buffer:0,all:rows}}
 function liveEstimatePanel(d){
  if(!d.ask||!d.ask.by)return '';
- var e=liveEst(d),has=e.need>0;
- var h='<section class="panel" id="livest"><h3><span>Estimate from your price list</span><span class="chip">Not run yet</span></h3>'
-  +'<div class="figs"><div class="fig"><span>Hours needed</span><b>'+(has?n2(e.need)+' h':'–')+'</b></div><div class="fig"><span>Free hours before '+lab(d.ask.by)+'</span><b>'+n2(e.free)+' h</b></div><div class="fig"><span>List price</span><b>'+(has?money(e.list,1):'–')+'</b></div><div class="fig"><span>Lowest you’d accept</span><b>–<small>set when you run it</small></b></div></div>';
- if(!has)return h+'<p class="note" style="margin-top:10px">Fill in the table below to see the hours and whether it fits.</p></section>';
- var dd={ask:d.ask,est:e};
- h+=need2bar(e)+weekStrip(dd);
- if(e.need>e.free+0.05)h+='<div class="warns"><div class="warn"><span class="bang">!</span><div><b>Not enough time before '+lab(d.ask.by)+'</b><span>This needs about '+Math.round(e.need)+' hours. You have '+Math.round(e.free)+' hours free before then.</span></div></div></div>';
- else h+='<p class="note">Fits your calendar as it is now. Run the estimate to make the proposal.</p>';
- return h+'</section>'}
+ var e=liveEst(d),has=e.need>0,gap=e.free-e.need,short=gap<-0.05,price=d.ask.price,cost;
+ var hours=has?gapCol(ICON_CLOCK,'Hours',short?'bad':'ok',short?'−'+Math.max(1,Math.round(-gap))+' h':'+'+Math.round(gap)+' h',short?'short':'to spare',[['Needed',e.need,Math.round(e.need)+' h'],['Available',e.free,Math.round(e.free)+' h']])
+  :gapCol(ICON_CLOCK,'Hours','','–','fill in the quantities',[['Needed',0,'–'],['Available',e.free,Math.round(e.free)+' h']]);
+ if(!has||price==null)cost=gapCol(ICON_DOLLAR,'Budget','',price==null?'Not given':money(price),has?'':'offered',[['Offered',price||0,price==null?'—':money(price)],['Your price',e.list,has?money(Math.round(e.list)):'–']]);
+ else{var under=price<e.list-0.5;cost=gapCol(ICON_DOLLAR,'Budget',under?'bad':'ok',(under?'−':'+')+money(Math.abs(Math.round(price-e.list))),under?'under your price':'within their budget',[['Offered',price,money(price)],['Your price',e.list,money(Math.round(e.list))]])}
+ return '<section class="panel gapcard" id="livest">'+hours+cost+'</section>'}
 function estimateForm(d){
  var rates=ST.price_list||[],q=S.qty[d.id];
  if(!q){q={};var off=(d.raw.offers.length?d.raw.offers[d.raw.offers.length-1].offer:{})||{};
   if(off.graphics==='custom_animation'){q.anim=off.deliverables||1;q.edit=off.deliverables||0;q.cap=off.caption_versions||0}else{q.promo=off.deliverables||1;q.cap=off.caption_versions||0}S.qty[d.id]=q}
  var rows=rates.map(function(r){return '<tr><th scope="row" style="color:var(--ink)">'+esc(r.name)+'<div class="note" style="font-weight:400">'+esc(r.unit)+'</div></th><td class="n">'+n1(r.hours)+' h</td><td class="n">'+money(r.price_sgd)+'</td><td class="n"><input class="qty" id="q-'+r.id+'" type="number" min="0" step="1" value="'+(q[r.id]||0)+'" aria-label="Quantity of '+esc(r.name)+'"></td></tr>'}).join('');
- var off2=(d.raw.offers.length?d.raw.offers[d.raw.offers.length-1].offer:{})||{},why=off2.graphics==='custom_animation'?'custom animation':'this kind of job';
- return '<section class="panel"><h3>This job needs your estimate</h3><p>The engine can’t price '+why+' by itself, so I built a starting point from your price list. Change the quantities, then run the estimate.</p><div class="tw" style="margin-top:10px"><table><thead><tr><th>Item</th><th class="n">Hours each</th><th class="n">Price each</th><th class="n">Quantity</th></tr></thead><tbody>'+rows+'</tbody></table></div><p id="esttotals" style="margin-top:10px">'+totalsHtml(readTotals(d))+'</p><div class="row"><button class="btn pri" data-act="runEst"'+(S.busy?' disabled':'')+'>Run estimate</button><button class="link" data-act="rates">Edit your price list</button></div>'+(d.ask?'<p class="note" style="margin-top:8px">Brief: '+esc(d.ask.text)+(d.ask.price!=null?', budget about '+money(d.ask.price):'')+'.</p>':'')+'</section>'}
+ return step(1,'Fill in the quantities','<p class="note">A starting point from your price list. Change the quantities to match the job.</p><div class="tw"><table><thead><tr><th>Item</th><th class="n">Hours each</th><th class="n">Price each</th><th class="n">Quantity</th></tr></thead><tbody>'+rows+'</tbody></table></div><p id="esttotals">'+totalsHtml(readTotals(d))+'</p>','<button class="link" data-act="rates">Edit your price list</button>')
+ +step(2,'Run the estimate','<p class="note">The engine checks your calendar and sets your minimum. Then this deal moves to Ready for review or Counter ready.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="runEst"'+(S.busy?' disabled':'')+'>Run estimate</button></div>')}
 function readTotals(d){var h=0,p=0,q=S.qty[d.id]||{};(ST.price_list||[]).forEach(function(r){var el=document.getElementById('q-'+r.id),n=el?(parseFloat(el.value)||0):(q[r.id]||0);h+=n*r.hours;p+=n*r.price_sgd});return {h:h,p:p}}
 function totalsHtml(t){return 'Total: <b>'+n1(t.h)+' h</b> and <b>'+money(t.p)+'</b>'}
 
@@ -692,25 +688,42 @@ function counterView(d){
  h+=step(2,'Show them similar work',workRow(d));
  h+=step(3,'Check the message and send','<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea><div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
+function offeredCards(d,only){
+ var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
+ var list=d.opts.filter(function(o){return !only||o.key===ak});
+ if(!list.length)return '<p class="note">No options were offered.</p>';
+ return '<div class="ocards">'+list.map(function(o){var p=ak&&o.key===ak;
+  return '<div class="ocard ro'+(p?' on':'')+(ak&&!p?' off':'')+'"><span class="onm">'+esc(o.name)+(p?'<em class="picked">Picked</em>':'')+'</span><span class="opr">'+money(o.price)+'</span>'
+  +o.desc.split(', ').map(function(t){return '<span class="opt-pt"><span aria-hidden="true">•</span><span>'+esc(t)+'</span></span>'}).join('')+'</div>'}).join('')+'</div>'}
+function linkRow(d){var url=d.v&&d.v.client_url?location.origin+d.v.client_url:'';
+ return url?'<code class="plink">'+esc(url)+'</code><div class="row" style="margin-top:0"><button class="btn" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<p class="note">The link was created before links were stored. Reissue it from History if you need it.</p>'}
+function statusCard(kind,title,text,extra){return '<section class="stcard '+kind+'"><b>'+title+'</b><span>'+text+'</span>'+(extra||'')+'</section>'}
+function rejectRow(d){return '<div class="orrow"><span class="note">Or reject it. Nothing is sent to the client.</span><button class="btn danger sm" data-act="reject">Reject</button></div>'
+ +(S.confirm&&S.confirm.deal===d.id?'<div class="confirm"><b>Reject this deal?</b><p class="note" style="margin:4px 0 8px">Nothing is sent to the client. The deal moves to Closed and keeps its history.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="doReject">Yes, reject</button><button class="btn" data-act="cancel">Cancel</button></div></div>':'')}
 function dealView(d){
  if(!d)return '<div class="main"><section class="panel"><h3>No deals yet</h3><p>New Hashmeta inquiries appear here after QwenWork claims them.</p></section></div>';
  if((d.phase==='counter'||d.phase==='review')&&d.v)return counterView(d);
- var h='<div class="main">'+head(d);
- if(d.phase==='test')return h+'<section class="panel"><h3>Test data</h3><p>This deal comes from an evaluation run. It is kept out of your queue and your calendar.</p><div class="row"><button class="btn" data-act="showTest">Hide test data</button></div></section></div>';
- if(d.phase==='booked')return h+'<section class="sent" style="background:var(--green-soft)"><b>Booked</b><span>You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.</span>'+(d.v&&d.v.accepted_option&&d.v.accepted_option.terms?'<span>Client accepted: '+esc(optLabel(d.v.accepted_option.terms))+'.</span>':'')+'<div class="row" style="margin-top:4px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button></div></section>'+coll('hist','History',histHtml(d))+'</div>';
- if(d.phase==='rejected')return h+'<section class="panel"><h3>Rejected</h3><p>You rejected this on '+esc(approvalAt(d,'reject')||d.rcv)+'. Nothing was sent to the client. It stays here for history and no longer counts in your queue.</p></section>'+coll('hist','History',histHtml(d))+'</div>';
- if(d.phase==='incomplete')return h+'<section class="panel"><h3>Incomplete brief</h3><p>This brief came in before the chat and the form required every item, so some items were never given. Nothing has been sent to the client.</p></section>'+coll('brief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>';
- if(d.phase==='estimate'){var form=estimateForm(d);return h+whyLine(whyUnpriced(d))+liveEstimatePanel(d)+form+simPanel(d)+coll('brief','Brief',briefHtml(d))+'</div>'}
- if(d.phase==='nofit')return h+whyLine('I estimated this, but no option fits your calendar or your prices before '+(d.ask?lab(d.ask.by):'the deadline')+'.')+changePanel(d)+(d.est?estimatePanel(d):'')+'<section class="panel"><h3>Nothing fits as asked</h3><p>Free up time on the calendar or change the brief, then re-run the estimate. Or reject the deal; nothing is sent to the client.</p><div class="row"><button class="btn pri" data-act="rerun">Re-run the estimate</button><button class="btn" data-act="tab" data-tab="calendar">Open the calendar</button><button class="btn danger" data-act="reject">Reject</button></div>'+(S.confirm&&S.confirm.deal===d.id?'<div class="confirm"><b>Reject this deal?</b><p class="note" style="margin:4px 0 8px">Nothing is sent to the client. The deal moves to Closed and keeps its history.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="doReject">Yes, reject</button><button class="btn" data-act="cancel">Cancel</button></div></div>':'')+'</section>'+coll('brief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>';
- if(d.phase==='sent')h+=sentCard(d);
- if(d.said)h+='<section class="said"><span class="note">Client said</span><q>“'+esc(d.said)+'”</q><span class="note">Client text. Treated as a request, not an approval.</span></section>';
- if(d.phase!=='sent')h+=changePanel(d);
- if(d.phase==='sent')return h+(d.est?estimatePanel(d):'')+coll('brief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>';
- if(d.stale)h+=staleBlock(d);
- if(d.est)h+=estimatePanel(d);
- h+='<div class="cols"><div style="display:grid;gap:16px">'+optionsPanel(d)+simPanel(d)+'</div>'+draftPanel(d)+'</div>';
- h+=coll('brief','Brief',briefHtml(d))+coll('hist','History',histHtml(d));
- return h+'</div>'}
+ var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div></div>'+wantsCard(d),tail=coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>';
+ var v=d.v,picked=v&&v.accepted_option&&v.accepted_option.terms;
+ if(d.phase==='estimate'){var form=estimateForm(d);return h+whyLine(whyUnpriced(d))+liveEstimatePanel(d)+form+tail}
+ if(d.phase==='nofit')return h+(d.est&&d.ask?gaps(d):'')
+  +statusCard('bad','Nothing fits as asked','No option fits your calendar and your prices before '+(d.ask?lab(d.ask.by):'the deadline')+'.')
+  +step(1,'Free up time or change the brief','<p class="note">Move or remove blocks on your calendar, or agree a smaller job or a later date with the client.</p><div class="row" style="margin-top:0"><button class="btn" data-act="tab" data-tab="calendar">Open the calendar</button></div>')
+  +step(2,'Re-run the estimate','<p class="note">The engine checks again with your calendar as it is now.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="rerun"'+(S.busy?' disabled':'')+'>Re-run the estimate</button></div>'+rejectRow(d))+tail;
+ if(d.phase==='sent'&&picked)return h+(d.est&&d.ask?gaps(d):'')
+  +statusCard('picked',esc(d.client)+' picked an option','They chose '+esc(optLabel(picked))+'. Booking only becomes final when you confirm it.')
+  +step(1,'Check what they picked',offeredCards(d))
+  +step(2,'Confirm the booking','<p class="note">The hours go on your calendar and '+esc(d.client)+' sees the booking confirmed.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="confirmBooking"'+(S.busy?' disabled':'')+'>Confirm booking</button></div>')
+  +coll('plink','Proposal link',linkRow(d))+tail;
+ if(d.phase==='sent')return h+(d.est&&d.ask?gaps(d):'')
+  +statusCard('wait','Waiting on '+esc(d.client),'You sent the proposal on '+esc(approvalAt(d,'approve')||d.rcv)+'. They haven’t picked an option yet.','<div class="slink">'+linkRow(d)+'</div>')
+  +step(1,'What you offered',offeredCards(d))+tail;
+ if(d.phase==='booked')return h
+  +statusCard('ok','Booked','You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.','<div class="row" style="margin-top:2px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button></div>')
+  +(picked?step(1,'What they booked',offeredCards(d,true)).replace('<i aria-hidden="true">1</i>','<i aria-hidden="true">✓</i>'):'')
+  +coll('plink','Proposal link',linkRow(d))+tail;
+ return h+(d.est&&d.ask?gaps(d).replace('panel gapcard','panel gapcard dim'):'')
+  +statusCard('closed','Rejected','You rejected this on '+esc(approvalAt(d,'reject')||d.rcv)+'. Nothing was sent to the client. It stays here for history and no longer counts in your queue.')+tail}
 
 /* ---------- calendar ---------- */
 function chart(idxs,o){
@@ -878,8 +891,7 @@ document.addEventListener('click',async function(e){
   case 'tab':S.sub=null;if(b.dataset.tab!=='calendar')S.hi=null;go(b.dataset.tab==='deals'?'deal-'+S.deal:b.dataset.tab);break;
   case 'open':S.hi=null;go('deal-'+b.dataset.id);break;
   case 'rail':S.rail=!S.rail;render();break;
-  case 'showTest':S.showTest=!S.showTest;render();break;
-  case 'toggle':S.open[b.dataset.key]=!S.open[b.dataset.key];render();break;
+   case 'toggle':S.open[b.dataset.key]=!S.open[b.dataset.key];render();break;
   case 'more':S.more[d.id]=true;render();break;
   case 'tick':break;
   case 'preview':S.prev={deal:d.id,opt:b.dataset.opt,data:null};render();
