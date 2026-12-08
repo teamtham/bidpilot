@@ -174,6 +174,7 @@ h4.more{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercas
 .stack .sp2{flex:1}
 .seg1{background:var(--j1)}.seg2{background:var(--j2)}.seg3{background:var(--j3)}
 .segb{background:repeating-linear-gradient(45deg,var(--soft) 0 5px,var(--line) 5px 10px);border:1px dashed var(--mute)}
+.danger-link{color:var(--red);font-size:12px}
 .segpend{background:#f3faf8;border:1.5px dashed var(--teal);color:var(--teal)}.legend .segpend{border-width:1px}
 .segp{background:var(--teal);opacity:.92;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.25) 0 4px,transparent 4px 8px)}
 .wk.hi .stack{box-shadow:0 0 0 3px var(--amber-soft),0 0 0 4px var(--amber)}
@@ -328,6 +329,7 @@ function model(raw){
  else if(p==='needs_estimate'||p==='new')d.phase='estimate';
  else if(p==='sent'||p==='client_picked'||p==='change_requested')d.phase='sent';
  else if(p==='booked')d.phase='booked';
+ else if(p==='closed')d.phase='removed';
  else d.phase='rejected';
  d.stale=false;   // the server re-runs any estimate the calendar moves under, so none is ever out of date
  var e=v&&v.estimate;
@@ -370,7 +372,7 @@ function stat(d){switch(d.phase){
  case 'review':return d.stale?['Needs fresh estimate','warn']:(d.v&&d.v.outbound_status==='blocked'?['Draft blocked','bad']:['Ready for review','info']);
  case 'estimate':return ['Needs your estimate','est'];case 'nofit':return ['Doesn’t fit','bad'];
  case 'sent':return d.v&&d.v.accepted_at?['Client picked an option','picked']:['Waiting on client',''];
- case 'booked':return ['Booked','ok'];case 'rejected':return ['Rejected',''];default:return ['Rejected','']}}
+ case 'booked':return ['Booked','ok'];case 'removed':return ['Removed from calendar',''];case 'rejected':return ['Rejected',''];default:return ['Rejected','']}}
 function headChip(d){
  if(d.phase==='counter'||d.phase==='review'){if(d.stale)return ['Needs a fresh estimate','warn'];return d.est&&d.est.fit?['Fits as asked','ok']:['Doesn’t fit as asked','bad']}
  return stat(d)}
@@ -380,7 +382,7 @@ function rail(){
  var real=all;
  var need=real.filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1});
  var prog=real.filter(function(d){return ['sent','booked'].indexOf(d.phase)>-1});
- var closed=real.filter(function(d){return d.phase==='rejected'});
+ var closed=real.filter(function(d){return d.phase==='rejected'||d.phase==='removed'});
  var w=WEEKS[weekIdx()],f=w?liveFree(w):0,c=w?w.budget_hours:0,pct=c?Math.min(100,Math.max(0,(c-f)/c*100)):0;
  return '<nav class="rail'+(S.rail?' open':'')+'" aria-label="Deals">'
  +'<h2>This week</h2><div class="week">'+(w?'Week of '+lab(monday(w.week))+': <b>'+n1(f)+' h free</b> of '+n1(c)+' h':'No calendar weeks yet')+'<div class="meter"><i style="width:'+pct+'%"></i></div><button class="link" data-act="tab" data-tab="calendar">Open the calendar</button></div>'
@@ -541,7 +543,7 @@ function briefHtml(d){
   return '<tr><th scope="row">'+r.label+'</th><td>'+(miss?'<span class="miss">Not given yet</span>':esc(r.text)+(r.was?' <span class="was">(was '+esc(r.was)+')</span>':''))+'</td><td class="src">'+(miss?'<span class="chip bad">Ask them</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
  if(m.more.length)h+='<h4 class="more">Other details</h4><div class="tw"><table class="brief11"><tbody>'+m.more.map(function(r){return '<tr><th scope="row">'+esc(r.label)+'</th><td colspan="2">'+esc(r.text)+'</td></tr>'}).join('')+'</tbody></table></div>';
  return h}
-var STEP={claimed:'Brief received',resume:'Brief received again',intake:'Intake saved',scoping:'Similar past jobs picked',engine:'Estimate made',engine_evaluate:'Estimate made',reevaluate:'Estimate re-run',draft:'Draft written',edit_draft:'You edited the draft',outbound:'Draft checked',outbound_check:'Draft checked',review:'Waiting for your review',approve:'Proposal sent',reject:'You rejected this',client_change:'Client asked for a change',client_accept:'Client picked an option',capacity_revalidate:'Calendar re-checked',rotate_token:'Client link reissued',confirm_booking:'You confirmed the booking',close_deal:'Deal closed',needs_information:'Checked what was missing',stale_version:'Change was for an older version',error:'Something went wrong',chat:'Buyer chat answered',reference:'Reference video watched',compose:'Proposal page composed'};
+var STEP={claimed:'Brief received',resume:'Brief received again',intake:'Intake saved',scoping:'Similar past jobs picked',engine:'Estimate made',engine_evaluate:'Estimate made',reevaluate:'Estimate re-run',draft:'Draft written',edit_draft:'You edited the draft',outbound:'Draft checked',outbound_check:'Draft checked',review:'Waiting for your review',approve:'Proposal sent',reject:'You rejected this',client_change:'Client asked for a change',client_accept:'Client picked an option',capacity_revalidate:'Calendar re-checked',rotate_token:'Client link reissued',confirm_booking:'You confirmed the booking',release_booking:'You removed it from the calendar',close_deal:'Deal closed',needs_information:'Checked what was missing',stale_version:'Change was for an older version',error:'Something went wrong',chat:'Buyer chat answered',reference:'Reference video watched',compose:'Proposal page composed'};
 function stepLine(s){
  var t=STEP[s.step_key]||String(s.step_key).replace(/_/g,' '),n='';
  if(s.step_key==='approve'&&s.status!=='ok'){t='Approve refused';n='The check or the calendar stopped it.'}
@@ -701,7 +703,8 @@ function counterView(d){
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
- var list=d.opts.filter(function(o){return !only||o.key===ak});
+ var sent=(d.v&&d.v.offered_option_ids)||null;
+ var list=d.opts.filter(function(o){return (only?o.key===ak:(!sent||sent.indexOf(o.id)>-1||o.key===ak))});
  if(!list.length)return '<p class="note">No options were offered.</p>';
  return '<div class="ocards">'+list.map(function(o){var p=ak&&o.key===ak;
   return '<div class="ocard ro'+(p?' on':'')+(ak&&!p?' off':'')+'"><span class="onm">'+esc(o.name)+(p?'<em class="picked">Picked</em>':'')+'</span><span class="opr">'+money(o.price)+'</span>'
@@ -716,6 +719,10 @@ function holdPreview(d){
  var m={},ix=[],tot=0;ph.weeks.forEach(function(w){m[w.week]=(m[w.week]||0)+w.hours;tot+=w.hours});
  WEEKS.forEach(function(w,i){if(m[w.week])ix.push(i)});
  return '<p class="note">Confirming sets aside '+n1(tot)+' h across '+ix.length+' week'+(ix.length===1?'':'s')+'. Until then the hours show dashed on your calendar and nothing is held.</p>'+chart(ix,{prev:m,skip:d.id,plabel:'This booking'})+legend(true,'This booking')}
+function removedAt(d){var s=(d.raw.steps||[]).filter(function(x){return x.step_key==='release_booking'});return s.length?when(s[s.length-1].finished_at||s[s.length-1].started_at):''}
+function jobHours(id){var t=0;((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){if(j.deal_id===id)t+=j.hours});return t}
+function releaseConfirm(id){var d=DEALS[id];if(!(S.confirm&&S.confirm.kind==='release'&&S.confirm.deal===id))return '';
+ return '<div class="confirm"><b>Remove '+esc(d?d.client:'this job')+' from your calendar?</b><p class="note" style="margin:4px 0 8px">This frees '+n1(jobHours(id))+' h and moves the deal to Closed. The client isn’t told, so let them know yourself. Open estimates are re-run on the freed time.</p><div class="row" style="margin-top:0"><button class="btn danger" data-act="doRelease" data-id="'+id+'">Yes, remove it</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
 function rejectRow(d){return '<div class="orrow"><span class="note">Or reject it. Nothing is sent to the client.</span><button class="btn danger sm" data-act="reject">Reject</button></div>'
  +(S.confirm&&S.confirm.deal===d.id?'<div class="confirm"><b>Reject this deal?</b><p class="note" style="margin:4px 0 8px">Nothing is sent to the client. The deal moves to Closed and keeps its history.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="doReject">Yes, reject</button><button class="btn" data-act="cancel">Cancel</button></div></div>':'')}
 function dealView(d){
@@ -737,9 +744,10 @@ function dealView(d){
   +statusCard('wait','Waiting on '+esc(d.client),'You sent the proposal on '+esc(approvalAt(d,'approve')||d.rcv)+'. They haven’t picked an option yet.','<div class="slink">'+linkRow(d)+'</div>')
   +step(1,'What you offered',offeredCards(d))+tail;
  if(d.phase==='booked')return h
-  +statusCard('ok','Booked','You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.','<div class="row" style="margin-top:2px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button></div>')
+  +statusCard('ok','Booked','You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.','<div class="row" style="margin-top:2px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button><button class="btn danger" data-act="askRelease" data-id="'+d.id+'">Remove from calendar</button></div>'+releaseConfirm(d.id))
   +(picked?step(1,'What they booked',offeredCards(d,true)).replace('<i aria-hidden="true">1</i>','<i aria-hidden="true">✓</i>'):'')
   +coll('plink','Proposal link',linkRow(d))+tail;
+ if(d.phase==='removed')return h+statusCard('closed','Removed from your calendar','You removed this job on '+esc(removedAt(d))+'. Its hours are free again. '+esc(d.client)+' wasn’t told, so let them know yourself.')+tail;
  return h+(d.est&&d.ask?gaps(d).replace('panel gapcard','panel gapcard dim'):'')
   +statusCard('closed','Rejected','You rejected this on '+esc(approvalAt(d,'reject')||d.rcv)+'. Nothing was sent to the client. It stays here for history and no longer counts in your queue.')+tail}
 
@@ -769,9 +777,9 @@ function calView(){
  var h='<div class="main"><div class="head"><div><h1>Studio calendar</h1><p class="meta">Booked hours per job, per week. BidPilot plans in hours, so there are no invented time slots.</p></div><div class="row" style="margin:0"><button class="btn sm" data-act="win" data-d="-1" aria-label="Previous week">‹</button><button class="btn sm" data-act="win" data-d="0">Today</button><button class="btn sm" data-act="win" data-d="1" aria-label="Next week">›</button></div></div>';
  h+='<div class="cal"><div style="display:grid;gap:16px;min-width:0"><section class="panel"><h3><span>'+lab(first)+' to '+lab(last)+'</span><span>Working hours: '+n1(hoursSetting()).replace('.0','')+' h a week</span></h3><p class="note" style="margin-bottom:8px">Each bar is one week of your working hours. Coloured blocks are booked jobs, dashed ones are options a client picked that you haven’t confirmed yet, hatched is time you blocked, and the empty part is free. The dashed line is your capacity for the week, and red stripes are hours over it.</p>'+chart(idxs,{})+legend(false)+'</section>';
  h+='<section class="panel tw"><h3>Hours per job</h3><table><thead><tr><th>Job</th>'+idxs.map(function(i){return '<th class="n">'+lab(monday(WEEKS[i].week))+'</th>'}).join('')+'</tr></thead><tbody>';
- JOBS.forEach(function(j){var dl=DEALS[j.deal];h+='<tr><th scope="row" style="color:var(--ink)">'+(dl?'<button class="link" data-act="open" data-id="'+j.deal+'">'+esc(j.client)+'</button>':esc(j.client))+'<div class="note" style="font-weight:400">'+esc(dl?dl.title.replace(j.client+', ',''):'Booked job')+'</div></th>'+idxs.map(function(i){var w=WEEKS[i].week,v=j.h[w],hi=S.hi&&S.hi.weeks.indexOf(w)>-1&&v;return '<td class="n'+(hi?' hi':'')+'">'+(v?n1(v):'–')+'</td>'}).join('')+'</tr>'});
+ JOBS.forEach(function(j){var dl=DEALS[j.deal];h+='<tr><th scope="row" style="color:var(--ink)">'+(dl?'<button class="link" data-act="open" data-id="'+j.deal+'">'+esc(j.client)+'</button>':esc(j.client))+'<div class="note" style="font-weight:400">'+esc(dl?dl.title.replace(j.client+', ',''):'Booked job')+' · <button class="link danger-link" data-act="askRelease" data-id="'+j.deal+'">Remove</button></div></th>'+idxs.map(function(i){var w=WEEKS[i].week,v=j.h[w],hi=S.hi&&S.hi.weeks.indexOf(w)>-1&&v;return '<td class="n'+(hi?' hi':'')+'">'+(v?n1(v):'–')+'</td>'}).join('')+'</tr>'});
  pendings().forEach(function(q){h+='<tr><th scope="row" style="color:var(--ink)"><button class="link" data-act="open" data-id="'+q.id+'">'+esc(q.client)+'</button><div class="note" style="font-weight:400">Picked, not confirmed</div></th>'+idxs.map(function(i){var v=q.h[WEEKS[i].week];return '<td class="n">'+(v?n1(v):'–')+'</td>'}).join('')+'</tr>'});
- h+='<tr><th scope="row">Blocked</th>'+idxs.map(function(i){var b=blocksFor(WEEKS[i].week).reduce(function(t,x){return t+x.hours},0);return '<td class="n">'+(b?n1(b):'–')+'</td>'}).join('')+'</tr><tr><th scope="row">Free</th>'+idxs.map(function(i){return '<td class="n"><b>'+n1(liveFree(WEEKS[i]))+'</b></td>'}).join('')+'</tr></tbody></table></section></div>';
+ h+='<tr><th scope="row">Blocked</th>'+idxs.map(function(i){var b=blocksFor(WEEKS[i].week).reduce(function(t,x){return t+x.hours},0);return '<td class="n">'+(b?n1(b):'–')+'</td>'}).join('')+'</tr><tr><th scope="row">Free</th>'+idxs.map(function(i){return '<td class="n"><b>'+n1(liveFree(WEEKS[i]))+'</b></td>'}).join('')+'</tr></tbody></table>'+(S.confirm&&S.confirm.kind==='release'?releaseConfirm(S.confirm.deal):'')+'</section></div>';
  var bl=(ST.capacity&&ST.capacity.blocks)||[];
  h+='<div class="side"><section class="panel"><h3>Working hours</h3><label class="field">Hours a week<input id="hrs" type="number" min="1" max="80" value="'+hoursSetting()+'"></label><div class="row"><button class="btn sm pri" data-act="saveHrs">Save</button></div></section>';
  h+='<section class="panel"><h3>Block time</h3><div style="display:grid;gap:10px"><label class="field">Week<select id="bw">'+idxs.map(function(i){return '<option value="'+WEEKS[i].week+'">Week of '+lab(monday(WEEKS[i].week))+'</option>'}).join('')+'</select></label><label class="field">Hours<input id="bh" type="number" min="1" max="80" value="8"></label><label class="field">Reason<select id="br"><option>Leave</option><option>Admin</option><option>Outside booking</option></select></label></div><div class="row"><button class="btn sm pri" data-act="addBlock">Block it</button></div>';
@@ -926,6 +934,8 @@ document.addEventListener('click',async function(e){
    if(d.phase==='info'){liveDraft(d);S.confirm={deal:d.id,kind:'approve'};render();break}
    approveFlow(d);break;
   case 'reject':S.confirm={deal:d.id,kind:'reject'};render();break;
+  case 'askRelease':S.confirm={deal:b.dataset.id,kind:'release'};render();break;
+  case 'doRelease':S.busy=true;r=await api('/api/calendar/release',{deal_id:b.dataset.id});S.busy=false;S.confirm=null;await refreshState(false);say(r.ok?'Removed from your calendar. The hours are free again.'+rerunNote(r):(r.message||'Not removed.'));break;
   case 'cancel':S.confirm=null;render();break;
   case 'doApprove':
    if(d.phase==='info'){S.busy=true;r=await api('/api/send-question',{deal_id:d.id,question:draftText(d)});S.busy=false;S.confirm=null;delete S.drafts[d.id];await refreshState(false);say(r.ok?'Question sent to '+d.client+'. It will return to your queue when they reply.':(r.message||'The question was not sent.'));break}

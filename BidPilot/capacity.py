@@ -92,6 +92,22 @@ def change_calendar(conn, action, data):
         elif action == 'remove':
             if conn.execute('DELETE FROM calendar_blocks WHERE id=?', (data.get('id'),)).rowcount != 1:
                 raise ValueError('That block no longer exists.')
+        elif action == 'release':
+            # Take a booked job off the calendar. The reservation is kept as
+            # history (status 'released'); its hours stop counting at once.
+            deal_id = data.get('deal_id')
+            rows = conn.execute("SELECT id FROM reservations WHERE deal_id=? AND status='active'",
+                                (deal_id,)).fetchall()
+            if not rows:
+                raise ValueError('That job is no longer on your calendar.')
+            for r in rows:
+                conn.execute("UPDATE reservations SET status='released' WHERE id=?", (r['id'],))
+                conn.execute('DELETE FROM resource_allocations WHERE reservation_id=?', (r['id'],))
+            conn.execute("UPDATE deals SET status='closed' WHERE id=?", (deal_id,))
+            conn.execute('INSERT INTO run_steps (id, deal_id, offer_id, step_key, status, private_note, started_at, finished_at)'
+                         ' VALUES (?,?,?,?,?,?,?,?)',
+                         (db.new_id(), deal_id, None, 'release_booking', 'ok',
+                          'Job removed from the calendar by the owner', db.now(), db.now()))
         else:
             raise ValueError('Unknown calendar action.')
         revision = ledger_revision(conn) + 1

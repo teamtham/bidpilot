@@ -370,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': True, **result}, 202)
         if estimating.dispatch_post(self, path, data):
             return
-        if path in ('/api/calendar/hours', '/api/calendar/block', '/api/calendar/remove'):
+        if path in ('/api/calendar/hours', '/api/calendar/block', '/api/calendar/remove', '/api/calendar/release'):
             try:
                 revision = core.cap.change_calendar(self.conn, path.rsplit('/', 1)[-1], data)
             except (ValueError, TypeError) as exc:
