@@ -312,8 +312,9 @@ function build(){
  WEEKS=(ST.capacity&&ST.capacity.weeks)||[];
  var byClient={},c=0;JOBS=[];
  ((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){var k=j.deal_id;if(!byClient[k]){byClient[k]={id:k,client:j.client,c:(c++%3)+1,h:{},deal:k};JOBS.push(byClient[k])}byClient[k].h[j.week]=(byClient[k].h[j.week]||0)+j.hours});
- ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info')return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
+ ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info'||removed(raw))return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
  if(!S.deal||!DEALS[S.deal]){var first=ORDER.map(function(k){return DEALS[k]}).filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1})[0]||DEALS[ORDER[0]];S.deal=first?first.id:null}}
+function removed(raw){return raw.phase==='closed'&&(raw.steps||[]).some(function(s){return s.step_key==='release_booking'})}
 function model(raw){
  var v=latest(raw),off=(raw.offers.length?raw.offers[raw.offers.length-1].offer:null)||{},d={raw:raw,v:v,id:raw.deal_id,client:raw.client};
  var kind=FMT[off.format]||(off.format?String(off.format).replace(/_/g,' '):'video');
@@ -722,7 +723,7 @@ function holdPreview(d){
 function removedAt(d){var s=(d.raw.steps||[]).filter(function(x){return x.step_key==='release_booking'});return s.length?when(s[s.length-1].finished_at||s[s.length-1].started_at):''}
 function jobHours(id){var t=0;((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){if(j.deal_id===id)t+=j.hours});return t}
 function releaseConfirm(id){var d=DEALS[id];if(!(S.confirm&&S.confirm.kind==='release'&&S.confirm.deal===id))return '';
- return '<div class="confirm"><b>Remove '+esc(d?d.client:'this job')+' from your calendar?</b><p class="note" style="margin:4px 0 8px">This frees '+n1(jobHours(id))+' h and moves the deal to Closed. The client isn’t told, so let them know yourself. Open estimates are re-run on the freed time.</p><div class="row" style="margin-top:0"><button class="btn danger" data-act="doRelease" data-id="'+id+'">Yes, remove it</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
+ return '<div class="confirm"><b>Remove '+esc(d?d.client:'this job')+' from your calendar?</b><p class="note" style="margin:4px 0 8px">This frees '+n1(jobHours(id))+' h and removes the deal from your dashboard. The client isn’t told, so let them know yourself. Open estimates are re-run on the freed time.</p><div class="row" style="margin-top:0"><button class="btn danger" data-act="doRelease" data-id="'+id+'">Yes, remove it</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
 function rejectRow(d){return '<div class="orrow"><span class="note">Or reject it. Nothing is sent to the client.</span><button class="btn danger sm" data-act="reject">Reject</button></div>'
  +(S.confirm&&S.confirm.deal===d.id?'<div class="confirm"><b>Reject this deal?</b><p class="note" style="margin:4px 0 8px">Nothing is sent to the client. The deal moves to Closed and keeps its history.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="doReject">Yes, reject</button><button class="btn" data-act="cancel">Cancel</button></div></div>':'')}
 function dealView(d){
@@ -935,7 +936,7 @@ document.addEventListener('click',async function(e){
    approveFlow(d);break;
   case 'reject':S.confirm={deal:d.id,kind:'reject'};render();break;
   case 'askRelease':S.confirm={deal:b.dataset.id,kind:'release'};render();break;
-  case 'doRelease':S.busy=true;r=await api('/api/calendar/release',{deal_id:b.dataset.id});S.busy=false;S.confirm=null;await refreshState(false);say(r.ok?'Removed from your calendar. The hours are free again.'+rerunNote(r):(r.message||'Not removed.'));break;
+  case 'doRelease':S.busy=true;r=await api('/api/calendar/release',{deal_id:b.dataset.id});S.busy=false;S.confirm=null;await refreshState(false);say(r.ok?'Removed from your calendar and your deals. The hours are free again.'+rerunNote(r):(r.message||'Not removed.'));break;
   case 'cancel':S.confirm=null;render();break;
   case 'doApprove':
    if(d.phase==='info'){S.busy=true;r=await api('/api/send-question',{deal_id:d.id,question:draftText(d)});S.busy=false;S.confirm=null;delete S.drafts[d.id];await refreshState(false);say(r.ok?'Question sent to '+d.client+'. It will return to your queue when they reply.':(r.message||'The question was not sent.'));break}
