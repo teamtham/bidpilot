@@ -284,6 +284,8 @@ class StudioAssistantTests(unittest.TestCase):
             client.wait_for_timeout(500)
             self.assertEqual(client.locator('#text').input_value(), '')
             owner = browser.new_page()
+            # An owner who already had the owner cookie before this change still gets the presenter cookie.
+            owner.context.add_cookies([{'name': 'bidpilot_owner', 'value': self.http.owner_token, 'url': self.base}])
             owner.goto(self.base + '/?owner=' + self.http.owner_token)
             cookies = {c['name']: c for c in owner.context.cookies()}
             self.assertEqual(cookies['bidpilot_presenter']['sameSite'], 'Lax')

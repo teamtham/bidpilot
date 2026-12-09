@@ -241,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
         expected = self.server.owner_token.encode("ascii")
         supplied = self.headers.get("X-Owner-Token") or (self.query().get("owner") or [None])[0]
         if supplied and secrets.compare_digest(supplied.encode("utf-8"), expected):
-            if self._owner_cookie() != self.server.owner_token:
+            if self._owner_cookie() != self.server.owner_token or not self.presenter_ok():
                 self._issue_owner_cookie = True
             return True
         cookie = self._owner_cookie()
@@ -1080,7 +1080,7 @@ def with_presenter_shortcut(conn, version, page):
     request into the change chat. It never sends; the presenter presses Send."""
     text = json.dumps(presenter_change_text(conn, version)).replace('<', '\\u003c')
     script = ("<script>(()=>{const SAY=" + text + ";let run=0;"
-              "document.addEventListener('keydown',e=>{if(!(e.ctrlKey&&e.key==='.'))return;"
+              "document.addEventListener('keydown',e=>{if(!(e.ctrlKey&&(e.key==='.'||e.code==='Period')))return;"
               "const box=document.querySelector('#cc-in');if(!box||box.disabled)return;e.preventDefault();"
               "const me=++run;box.scrollIntoView({behavior:'smooth',block:'center'});box.focus();box.value='';let i=0;"
               "(function step(){if(me!==run)return;box.value=SAY.slice(0,++i);box.dispatchEvent(new Event('input',{bubbles:true}));"

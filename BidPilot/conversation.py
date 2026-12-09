@@ -803,7 +803,7 @@ def _presenter_script():
     the brief. It never sends; the presenter marks the moment and presses Send."""
     text=json.dumps(presenter_brief()).replace('<','\\u003c')
     return ("<script>(()=>{const SAY="+text+";let run=0;"
-            "document.addEventListener('keydown',async e=>{if(!(e.ctrlKey&&e.key==='.'))return;e.preventDefault();const me=++run;"
+            "document.addEventListener('keydown',async e=>{if(!(e.ctrlKey&&(e.key==='.'||e.code==='Period')))return;e.preventDefault();const me=++run;"
             "try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
             "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});const dt=new DataTransfer();dt.items.add(f);"
             "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'))}}catch(err){}"
