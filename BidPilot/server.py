@@ -6,6 +6,7 @@ POST (founder and client token routes) requires a same-origin request.
 import argparse
 import os
 import hashlib
+import hmac
 import html
 import json
 import math
@@ -194,6 +195,24 @@ class Handler(BaseHTTPRequestHandler):
                 jar[key] = value
         return jar.get(self.OWNER_COOKIE)
 
+    PRESENTER_COOKIE = "bidpilot_presenter"
+
+    def _presenter_value(self):
+        # Derived from the owner token, so it unlocks only the demo shortcuts,
+        # never an owner route.
+        return hmac.new(self.server.owner_token.encode(), b"presenter-v1", hashlib.sha256).hexdigest()
+
+    def presenter_ok(self):
+        """The owner's browser, also inside the Hashmeta iframe where the
+        SameSite=Strict owner cookie is not sent."""
+        jar = {}
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key:
+                jar[key] = value
+        supplied = jar.get(self.PRESENTER_COOKIE) or ""
+        return bool(supplied) and secrets.compare_digest(supplied.encode(), self._presenter_value().encode())
+
     def _owner_cookie_header(self):
         # Set only after a valid token arrived in the URL or header on the
         # loopback host. HttpOnly + SameSite=Strict, so other sites can't use
@@ -204,6 +223,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", f"{self.OWNER_COOKIE}={self.server.owner_token};"
                              f" Path=/; HttpOnly; SameSite=Strict{secure}")
             self._issue_owner_cookie = False
+            # The presenter cookie must reach the chat inside the Hashmeta iframe
+            # (a third-party context), so on https it is SameSite=None.
+            same = "None; Secure" if self._on_public_host() else "Lax"
+            self.send_header("Set-Cookie", f"{self.PRESENTER_COOKIE}={self._presenter_value()};"
+                             f" Path=/; HttpOnly; SameSite={same}; Max-Age=2592000")
 
     def owner_ok(self):
         """Founder routes need the owner token (URL, header or session cookie).
@@ -221,7 +245,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._issue_owner_cookie = True
             return True
         cookie = self._owner_cookie()
-        return bool(cookie and secrets.compare_digest(cookie.encode("utf-8"), expected))
+        ok = bool(cookie and secrets.compare_digest(cookie.encode("utf-8"), expected))
+        if ok and not self.presenter_ok():
+            self._issue_owner_cookie = True
+        return ok
 
     def same_origin(self):
         """Require the HTTP origin of the loopback server on every write."""
@@ -325,6 +352,11 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/p/"):
                 token = path[3:].strip("/")
                 return self.client_page(token)
+            if path == "/presenter/clip":
+                clip = presenter_clip_path()
+                if not self.presenter_ok() or not clip:
+                    return self.not_found()
+                return conversation._binary(self, str(clip), "video/mp4")
             if path.startswith("/stock/"):
                 return self.stock_media(path[7:])
             if path.startswith("/preview/"):
@@ -1011,6 +1043,14 @@ def _change_chat_html(conn, version, preview, counter_design, change_panel):
            '<button class="btn link" type="button" aria-controls="change-panel" onclick="toggleChange(this)">Open the form</button></span>') +
         '</aside>' + ('' if preview else change_panel) +
         '</section>')
+
+
+def presenter_clip_path():
+    """The reference clip the quote-chat presenter shortcut attaches.
+    BIDPILOT_PRESENTER_CLIP (an mp4 path, e.g. on the /data volume) overrides it."""
+    custom = (os.environ.get('BIDPILOT_PRESENTER_CLIP') or '').strip()
+    path = Path(custom) if custom else STOCK_DIR / 'coffee.mp4'
+    return path if path.is_file() else None
 
 
 _ORDINALS = {2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth'}

@@ -776,9 +776,46 @@ document.querySelector('#sendbrief').onclick=async()=>{try{let x=window.briefSta
 fileIn.onchange=async()=>{let f=fileIn.files[0];if(!f)return;syncChip();status.textContent='Uploading…';let bytes=new Uint8Array(await f.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));try{await request(base+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:f.name,mime:f.type,data:btoa(s)})});fileIn.value='';syncChip();status.textContent='';refresh()}catch(e){status.textContent=e.message}};refresh();setInterval(()=>{let x=window.briefState;if(x&&(x.provider==='qwenwork'||x.submitted||x.media_update||x.assets.some(a=>['queued','running'].includes(a.status))))refresh()},5000);
 </script></body></html>''')
 
+PRESENTER_BRIEF = """Hi, I'm Mei Lim from Juniper Cafe. We're launching a new seasonal menu and need 2 short product promo videos for Instagram, about 30 seconds each.
+- Format: product promo videos.
+- Number of videos: 2 original edits
+- Filming: please film everything. We have no footage of our own.
+- Shoot: one shoot day at our cafe in Tiong Bahru, one location only.
+- Script: light scripting. We'll send the menu and a few key lines, and you shape them into short scripts.
+- Editing: standard edit with simple titles and our logo. No motion graphics or animation.
+- Captions: not needed.
+- Reviews: 2 rounds of changes. I'll collect everyone's feedback into one list.
+- Deadline: final files by 18 December 2026.
+- Budget: 1950 SGD."""
+
+def presenter_brief():
+    """The brief the owner-only Ctrl+. shortcut types on the quote chat.
+    BIDPILOT_PRESENTER_BRIEF overrides it (write \\n for a new line). The proposal
+    goes to BIDPILOT_PRESENTER_EMAIL, else the studio's own sending address."""
+    custom=(os.environ.get('BIDPILOT_PRESENTER_BRIEF') or '').strip()
+    if custom:
+        return custom.replace('\\n','\n')[:10000]
+    email=(os.environ.get('BIDPILOT_PRESENTER_EMAIL') or os.environ.get('BIDPILOT_MAIL_FROM') or '').strip()
+    return PRESENTER_BRIEF+('\nPlease send the proposal to '+email if email else '')
+
+def _presenter_script():
+    """Owner-only demo helper: Ctrl+. attaches the demo reference clip and types
+    the brief. It never sends; the presenter marks the moment and presses Send."""
+    text=json.dumps(presenter_brief()).replace('<','\\u003c')
+    return ("<script>(()=>{const SAY="+text+";let run=0;"
+            "document.addEventListener('keydown',async e=>{if(!(e.ctrlKey&&e.key==='.'))return;e.preventDefault();const me=++run;"
+            "try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
+            "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});const dt=new DataTransfer();dt.items.add(f);"
+            "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'))}}catch(err){}"
+            "ta.focus();ta.value='';let i=0;(function step(){if(me!==run)return;i=Math.min(SAY.length,i+2+Math.floor(Math.random()*3));"
+            "ta.value=SAY.slice(0,i);grow();ta.scrollTop=ta.scrollHeight;if(i<SAY.length)setTimeout(step,14+Math.random()*22)})()})})();</script>")
+
 def dispatch_get(h,path):
     if path=='/inquire':
-        h.send_html(_start_page()); return True
+        page=_start_page()
+        if getattr(h,'presenter_ok',None) and h.presenter_ok():
+            page=page.replace('</body>',_presenter_script()+'</body>',1)
+        h.send_html(page); return True
     match=re.fullmatch(r'/i/([A-Za-z0-9_-]+)(?:/(state|asset/([a-f0-9-]+)))?',path)
     if not match: return False
     row=_by_token(h.conn,match.group(1))

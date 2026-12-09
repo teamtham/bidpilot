@@ -272,6 +272,31 @@ class StudioAssistantTests(unittest.TestCase):
         self.assertEqual(asset['filename'], 'cold-brew-ad-i-like.mp4')
         self.assertEqual(model.call_count, 1)
 
+    def test_presenter_shortcut_on_quote_chat_is_owner_only(self):
+        from playwright.sync_api import sync_playwright, expect
+        with patch.dict(os.environ, {'BIDPILOT_MAIL_FROM': 'studio@example.com'}), sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            client = browser.new_page()
+            client.goto(self.base + '/inquire?new=1')
+            self.assertNotIn('Juniper Cafe', client.content())
+            self.assertEqual(client.request.get(self.base + '/presenter/clip').status, 404)
+            client.keyboard.press('Control+.')
+            client.wait_for_timeout(500)
+            self.assertEqual(client.locator('#text').input_value(), '')
+            owner = browser.new_page()
+            owner.goto(self.base + '/?owner=' + self.http.owner_token)
+            cookies = {c['name']: c for c in owner.context.cookies()}
+            self.assertEqual(cookies['bidpilot_presenter']['sameSite'], 'Lax')
+            self.assertNotEqual(cookies['bidpilot_presenter']['value'], self.http.owner_token)
+            owner.goto(self.base + '/inquire?new=1')
+            owner.keyboard.press('Control+.')
+            expect(owner.locator('#previewcard')).to_be_visible()
+            owner.wait_for_function("document.querySelector('#text').value.endsWith('studio@example.com')", timeout=20000)
+            self.assertTrue(owner.locator('#text').input_value().startswith("Hi, I'm Mei Lim from Juniper Cafe."))
+            self.assertEqual(owner.locator('#chipname').inner_text(), 'reference-clip.mp4')
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM inquiries').fetchone()[0], 0)  # nothing sent
+            browser.close()
+
     def test_browser_submit_is_optimistic_while_assistant_replies(self):
         import time
         from playwright.sync_api import sync_playwright, expect
