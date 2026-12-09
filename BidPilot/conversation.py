@@ -605,6 +605,11 @@ button,input,textarea{font:inherit;color:inherit}
 .chipfile{display:flex;align-items:center;gap:8px;margin:0 14px 8px;font-size:12.5px;padding:5px 6px 5px 10px;border-radius:999px;background:var(--s-tint);justify-self:start;align-self:flex-start;max-width:calc(100% - 28px)}
 .chipfile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chipfile button{border:0;background:#fff;border-radius:50%;width:22px;height:22px;line-height:1;cursor:pointer;flex:none}
+.firstref{margin:0 14px 8px;padding:10px;border:1px solid var(--s-line);border-radius:10px;background:#fff;display:grid;gap:8px}
+.firstref video{width:100%;max-height:220px;border-radius:6px;background:#000}
+.firstref .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.firstref .marked{color:var(--s-ink);font-weight:600}
+.firstref .hint{color:var(--s-mute)}
 .compose{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--s-line);align-items:flex-end}
 .compose textarea{flex:1;min-width:0;border:1px solid var(--s-line);border-radius:8px;padding:7px 10px;font:13.5px/1.4 var(--ui);color:var(--s-ink);background:#fff;resize:none;height:36px;max-height:140px}
 .compose textarea::placeholder{color:var(--s-mute)}
@@ -714,7 +719,6 @@ _UI_COMMON_JS = _UI_COMMON_JS_RAW.replace('__BRIEF_FIELDS__', json.dumps([[n,p] 
 
 def _start_page():
     return (_ui_head('Start an inquiry') + _ui_chat('Start a private inquiry', ['Social videos for a launch', 'A brand film', 'An interview or event']) + _UI_BRIEF +
-            '<section class="card" id="previewcard" hidden><h2>Your reference</h2><div class="asset"><p id="previewname"></p><video id="previewvideo" controls preload="metadata" aria-label="Selected reference clip"></video></div></section>' +
             '<p class="small muted resume" id="resumebox" hidden><a id="resume">Continue your private inquiry</a></p></aside></main>'
             '<script>' + _UI_COMMON_JS + r'''
 const turns=document.querySelector('#turns'),msg=document.querySelector('#status'),link=document.querySelector('#resume');
@@ -722,20 +726,18 @@ turns.append(bubble('bot','Hi! What are you making, and where will people watch 
 let resuming=false;
 if(new URLSearchParams(location.search).has('new')){clearToken()}
 else{let saved=savedToken();if(saved){resuming=true;msg.textContent='Resuming your conversation…';fetch('/i/'+saved+'/state').then(r=>{if(r.ok){location.replace('/i/'+saved)}else{clearToken();msg.textContent=''}}).catch(()=>{msg.textContent=''}).finally(()=>{resuming=false})}}
-let previewURL='';
-function previewFile(){
-  syncChip();
-  let file=fileIn.files[0],card=document.querySelector('#previewcard'),video=document.querySelector('#previewvideo');
-  video.removeAttribute('src');video.load();
-  if(previewURL)URL.revokeObjectURL(previewURL);
-  previewURL='';card.hidden=!file;document.querySelector('#previewname').textContent=file?file.name:'';
-  if(file){previewURL=URL.createObjectURL(file);video.src=previewURL}
-}
+const pv=document.createElement('div');pv.className='firstref';pv.id='previewcard';pv.hidden=true;pv.innerHTML='<span class="sr" id="previewname"></span><video id="previewvideo" controls playsinline preload="metadata" aria-label="Selected reference clip"></video><div class="row"><button type="button" class="btn g" id="markbtn">Refer to this moment</button><span class="hint" id="markinfo">Play or scrub to the moment you mean, then tap.</span></div>';document.querySelector('#form').before(pv);
+const pvv=pv.querySelector('video'),markinfo=pv.querySelector('#markinfo');let mark=null,previewURL='';
+const MARK_RE=/ ?\[Reference at [0-9.]+ seconds\]/g;
+function fmt(t){let m=Math.floor(t/60),x=Math.floor(t%60);return m+':'+String(x).padStart(2,'0')}
+function clearMark(){mark=null;ta.value=ta.value.replace(MARK_RE,'');grow();markinfo.className='hint';markinfo.textContent='Play or scrub to the moment you mean, then tap.'}
+function previewFile(){syncChip();let f=fileIn.files[0];pvv.removeAttribute('src');pvv.load();if(previewURL)URL.revokeObjectURL(previewURL);previewURL='';clearMark();pv.hidden=!f;document.querySelector('#previewname').textContent=f?f.name:'';if(f){previewURL=URL.createObjectURL(f);pvv.src=previewURL}}
+pv.querySelector('#markbtn').onclick=()=>{let t=pvv.currentTime||0;if(t>180){markinfo.className='hint';markinfo.textContent='Pick a moment in the first 3 minutes.';return}pvv.pause();mark=Math.round(t*10)/10;ta.value=ta.value.replace(MARK_RE,'')+' [Reference at '+mark.toFixed(1)+' seconds]';grow();markinfo.className='marked';markinfo.textContent='Marked at '+fmt(mark)+'. Tap again to change it.';ta.focus()};
 fileIn.onchange=previewFile;
 document.querySelector('#chipclear').onclick=()=>{fileIn.value='';previewFile()};
 window.addEventListener('pagehide',()=>{if(previewURL)URL.revokeObjectURL(previewURL)});
 document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{ta.value=b.dataset.quick;grow();document.querySelector('#form').requestSubmit()});
-let token='',busy=false;document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy||resuming)return;let text=ta.value,file=fileIn.files[0];if(!text.trim()&&!file){msg.textContent='Add a message or a video reference.';return}busy=true;document.querySelector('#send').disabled=true;msg.textContent='';if(text.trim())turns.append(bubble('me',text));if(file)turns.append(bubble('me','Reference clip: '+file.name));let t=typing();turns.append(t);scrollEnd();try{if(!token){let r=await fetch('/inquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,attachment_first:!!file,request_id:crypto.randomUUID()})});let x=await r.json();if(!r.ok)throw Error(x.error);token=x.token;saveToken(token);link.href='/i/'+token;document.querySelector('#resumebox').hidden=false;link.textContent='Continue your private inquiry (save this link)'}if(file){msg.textContent='Uploading…';let bytes=new Uint8Array(await file.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));let r=await fetch('/i/'+token+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,mime:file.type,data:btoa(s)})});if(!r.ok)throw Error('Upload failed. Use the private link to return and retry.')}location.href='/i/'+token}catch(err){t.remove();busy=false;document.querySelector('#send').disabled=false;msg.textContent=err.message||'Could not start the conversation. Please try again.'}};
+let token='',busy=false,upId='';document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy||resuming)return;let text=ta.value,file=fileIn.files[0];if(!text.trim()&&!file){msg.textContent='Add a message or a video reference.';return}busy=true;document.querySelector('#send').disabled=true;msg.textContent='';if(text.trim())turns.append(bubble('me',text));if(file)turns.append(bubble('me','Reference clip: '+file.name));let t=typing();turns.append(t);scrollEnd();try{if(!token){let r=await fetch('/inquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:file?'':text,attachment_first:!!file,request_id:crypto.randomUUID()})});let x=await r.json();if(!r.ok)throw Error(x.error);token=x.token;saveToken(token);link.href='/i/'+token;document.querySelector('#resumebox').hidden=false;link.textContent='Continue your private inquiry (save this link)'}if(file&&!upId){msg.textContent='Uploading…';let bytes=new Uint8Array(await file.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));let r=await fetch('/i/'+token+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,mime:file.type,data:btoa(s)})});if(!r.ok)throw Error('Upload failed. Use the private link to return and retry.');upId=(await r.json()).asset_id}if(file&&(text.trim()||mark!==null)){msg.textContent='Sending…';let refs=mark!==null?[{asset_id:upId,start:mark,end:mark}]:[];let m=await fetch('/i/'+token+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,references:refs,request_id:crypto.randomUUID()})});if(!m.ok)throw Error('Your clip is saved, but the message did not send. Use the private link to return and send it again.')}location.href='/i/'+token}catch(err){t.remove();busy=false;document.querySelector('#send').disabled=false;msg.textContent=err.message||'Could not start the conversation. Please try again.'}};
 </script></body></html>''')
 
 def _page():

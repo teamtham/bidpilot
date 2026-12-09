@@ -365,8 +365,8 @@ def respond(c, inquiry):
             stage = 'validation'
             fact_index = None
             try:
-                chat._check_buyer_text(c, inquiry, answer['reply'], allow_scoping_question=True)
                 latest_text = next((t['body'] for t in reversed(ctx['turns']) if t['sender'] == 'buyer'), '')
+                chat._check_buyer_text(c, inquiry, answer['reply'], allow_scoping_question=True)
                 changes = answer['fact_changes']
                 if not isinstance(changes, list) or not all(isinstance(f, dict) for f in changes):
                     raise ValueError('invalid_fact')

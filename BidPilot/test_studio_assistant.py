@@ -228,6 +228,50 @@ class StudioAssistantTests(unittest.TestCase):
             expect(page.locator('#assets video')).to_have_count(2)
             browser.close()
 
+    def test_first_reply_with_a_number_is_repaired_not_crashed(self):
+        with patch.object(assistant, 'generate', side_effect=[self.answer('That shot at 0:08 is lovely.'), self.answer()]) as model:
+            code, result = self.post('/inquire', {'text': 'Two launch reels for our cold brew', 'request_id': 'first'})
+        self.assertEqual(code, 200)
+        self.assertEqual(result['assistant_status'], 'complete')
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(json.loads(model.call_args.args[0][-1]['text'])['latest_buyer_message'], 'Two launch reels for our cold brew')
+
+    def test_browser_first_message_carries_clip_and_marked_moment(self):
+        import subprocess
+        from playwright.sync_api import sync_playwright
+        clip = Path(self.tmp.name) / 'cold-brew-ad-i-like.mp4'
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=12:size=320x180:rate=10',
+                        '-pix_fmt', 'yuv420p', str(clip)], check=True)
+        with patch.object(assistant, 'generate', return_value=self.answer()) as model, sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.goto(self.base + '/inquire?new=1')
+            page.locator('#file').set_input_files(str(clip))
+            page.locator('#previewvideo').wait_for(state='visible')
+            page.wait_for_function("document.querySelector('#previewvideo').readyState >= 1")
+            page.evaluate("document.querySelector('#previewvideo').currentTime = 8")
+            page.wait_for_function("Math.abs(document.querySelector('#previewvideo').currentTime - 8) < 0.2")
+            page.locator('#markbtn').click()
+            self.assertIn('Marked at 0:08', page.locator('#markinfo').inner_text())
+            page.locator('#markbtn').click()  # marking again replaces, never stacks
+            page.locator('#text').evaluate("t => t.value = 'Two launch reels for our cold brew, like this look.' + t.value")
+            page.locator('#send').click()
+            page.wait_for_url('**/i/*')
+            page.get_by_text('What should viewers do after watching?', exact=True).wait_for()
+            self.assertEqual(errors, [])
+            browser.close()
+        turns = [dict(r) for r in self.c.execute("SELECT sender, body, refs_json FROM inquiry_turns ORDER BY seq")]
+        buyer = [t for t in turns if t['sender'] == 'buyer']
+        self.assertEqual(len(buyer), 1)
+        self.assertEqual(buyer[0]['body'], 'Two launch reels for our cold brew, like this look. [Reference at 8.0 seconds]')
+        refs = json.loads(buyer[0]['refs_json'])
+        asset = self.c.execute('SELECT id, filename FROM reference_assets').fetchone()
+        self.assertEqual(refs, [{'asset_id': asset['id'], 'start': 8.0, 'end': 8.0}])
+        self.assertEqual(asset['filename'], 'cold-brew-ad-i-like.mp4')
+        self.assertEqual(model.call_count, 1)
+
     def test_browser_submit_is_optimistic_while_assistant_replies(self):
         import time
         from playwright.sync_api import sync_playwright, expect
