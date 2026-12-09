@@ -204,6 +204,30 @@ class StudioAssistantTests(unittest.TestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_browser_preview_and_upload_on_first_and_later_message(self):
+        import re
+        from playwright.sync_api import sync_playwright, expect
+        clip = Path(__file__).parent / 'sample-portfolio' / 'cafe.mp4'
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.goto(self.base + '/inquire?new=1')
+            page.locator('#file').set_input_files(str(clip))
+            expect(page.locator('#previewcard')).to_be_visible()
+            expect(page.locator('#previewvideo')).to_have_attribute('src', re.compile(r'^blob:'))
+            self.assertIn('cafe.mp4', page.locator('#previewname').inner_text())
+            page.locator('#chipclear').click()
+            expect(page.locator('#previewcard')).to_be_hidden()
+            page.locator('#file').set_input_files(str(clip))
+            page.locator('#text').fill('Please use this reference for a promo.')
+            page.locator('#send').click()
+            page.wait_for_url('**/i/*')
+            expect(page.locator('#refcard video')).to_be_visible()
+            self.assertIn('cafe.mp4', page.locator('#assets').inner_text())
+            page.locator('#file').set_input_files(str(clip))
+            expect(page.locator('#assets video')).to_have_count(2)
+            browser.close()
+
     def test_browser_submit_is_optimistic_while_assistant_replies(self):
         import time
         from playwright.sync_api import sync_playwright, expect

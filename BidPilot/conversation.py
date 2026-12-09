@@ -714,6 +714,7 @@ _UI_COMMON_JS = _UI_COMMON_JS_RAW.replace('__BRIEF_FIELDS__', json.dumps([[n,p] 
 
 def _start_page():
     return (_ui_head('Start an inquiry') + _ui_chat('Start a private inquiry', ['Social videos for a launch', 'A brand film', 'An interview or event']) + _UI_BRIEF +
+            '<section class="card" id="previewcard" hidden><h2>Your reference</h2><div class="asset"><p id="previewname"></p><video id="previewvideo" controls preload="metadata" aria-label="Selected reference clip"></video></div></section>' +
             '<p class="small muted resume" id="resumebox" hidden><a id="resume">Continue your private inquiry</a></p></aside></main>'
             '<script>' + _UI_COMMON_JS + r'''
 const turns=document.querySelector('#turns'),msg=document.querySelector('#status'),link=document.querySelector('#resume');
@@ -721,7 +722,18 @@ turns.append(bubble('bot','Hi! What are you making, and where will people watch 
 let resuming=false;
 if(new URLSearchParams(location.search).has('new')){clearToken()}
 else{let saved=savedToken();if(saved){resuming=true;msg.textContent='Resuming your conversation…';fetch('/i/'+saved+'/state').then(r=>{if(r.ok){location.replace('/i/'+saved)}else{clearToken();msg.textContent=''}}).catch(()=>{msg.textContent=''}).finally(()=>{resuming=false})}}
-fileIn.onchange=syncChip;
+let previewURL='';
+function previewFile(){
+  syncChip();
+  let file=fileIn.files[0],card=document.querySelector('#previewcard'),video=document.querySelector('#previewvideo');
+  video.removeAttribute('src');video.load();
+  if(previewURL)URL.revokeObjectURL(previewURL);
+  previewURL='';card.hidden=!file;document.querySelector('#previewname').textContent=file?file.name:'';
+  if(file){previewURL=URL.createObjectURL(file);video.src=previewURL}
+}
+fileIn.onchange=previewFile;
+document.querySelector('#chipclear').onclick=()=>{fileIn.value='';previewFile()};
+window.addEventListener('pagehide',()=>{if(previewURL)URL.revokeObjectURL(previewURL)});
 document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{ta.value=b.dataset.quick;grow();document.querySelector('#form').requestSubmit()});
 let token='',busy=false;document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy||resuming)return;let text=ta.value,file=fileIn.files[0];if(!text.trim()&&!file){msg.textContent='Add a message or a video reference.';return}busy=true;document.querySelector('#send').disabled=true;msg.textContent='';if(text.trim())turns.append(bubble('me',text));if(file)turns.append(bubble('me','Reference clip: '+file.name));let t=typing();turns.append(t);scrollEnd();try{if(!token){let r=await fetch('/inquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,attachment_first:!!file,request_id:crypto.randomUUID()})});let x=await r.json();if(!r.ok)throw Error(x.error);token=x.token;saveToken(token);link.href='/i/'+token;document.querySelector('#resumebox').hidden=false;link.textContent='Continue your private inquiry (save this link)'}if(file){msg.textContent='Uploading…';let bytes=new Uint8Array(await file.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));let r=await fetch('/i/'+token+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,mime:file.type,data:btoa(s)})});if(!r.ok)throw Error('Upload failed. Use the private link to return and retry.')}location.href='/i/'+token}catch(err){t.remove();busy=false;document.querySelector('#send').disabled=false;msg.textContent=err.message||'Could not start the conversation. Please try again.'}};
 </script></body></html>''')
