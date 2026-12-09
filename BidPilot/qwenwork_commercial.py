@@ -224,7 +224,9 @@ def apply(c, row, answer):
             if not isinstance(request.get('offer'), dict):
                 raise ValueError('invalid_commercial_answer')
             request['offer']['direct_costs_sgd'] = 0
-            errors = core.validate_offer_request(request)
+            # Comparables are selected by the next agent, not by Intake.
+            # Supply an empty list only to validate the remaining engine fields.
+            errors = core.validate_offer_request({**request, 'comparable_ids': []})
             if errors:
                 raise ValueError('invalid_scope:' + ','.join(key for _, key in errors))
             return {'scoping': {'offer_request': request, 'expected_revision': payload['expected_revision']}}

@@ -496,10 +496,12 @@ class SplitAgentTests(PipelineCase):
         self.assertNotIn('/bidpilot/portfolio/', text)
         self.assertIn('No tools are available', text)
         answer = {'offer_request': self.request()}
+        answer['offer_request'].pop('comparable_ids', None)
         answer['offer_request']['pricing_mode'] = 'invented'
         result = commercial.apply(self.c, row, answer)
         self.assertIn('scoping', result)
         self.assertNotIn('pricing_mode', result['scoping']['offer_request'])
+        self.assertNotIn('comparable_ids', result['scoping']['offer_request'])
         self.assertEqual(self.c.execute('SELECT count(*) FROM offers').fetchone()[0], 0)
         invalid = self.request()
         invalid['offer']['interviewees'] = None
@@ -545,7 +547,9 @@ class SplitAgentTests(PipelineCase):
         inquiry, row = self.submitted_brief()
         with self.c:
             self.c.execute("UPDATE qwenwork_work SET status='done' WHERE kind='chat'")
-        answers = [json.dumps({'offer_request': self.request()}),
+        intake_request = self.request()
+        intake_request.pop('comparable_ids', None)
+        answers = [json.dumps({'offer_request': intake_request}),
                    json.dumps({'comparable_ids': 'invalid'}),
                    json.dumps({'comparable_ids': [{'id': 'P-041', 'why': 'Cafe'}], 'similar_work_asset_id': 'cafe'}),
                    json.dumps({'page': {'headline': 'Your cafe launch', 'introduction': 'A warm launch film.',
