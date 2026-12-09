@@ -798,17 +798,36 @@ def presenter_brief():
     email=(os.environ.get('BIDPILOT_PRESENTER_EMAIL') or os.environ.get('BIDPILOT_MAIL_FROM') or '').strip()
     return PRESENTER_BRIEF+('\nPlease send the proposal to '+email if email else '')
 
+def presenter_moment():
+    """Seconds into the presenter clip that the shortcut marks (BIDPILOT_PRESENTER_MOMENT).
+    Default: the latte-art pour in the default stock clip."""
+    try:
+        t=float(os.environ.get('BIDPILOT_PRESENTER_MOMENT') or 37.6)
+    except ValueError:
+        t=37.6
+    return min(max(t,0.0),180.0)
+
+def presenter_note():
+    return ((os.environ.get('BIDPILOT_PRESENTER_NOTE') or '').strip() or 'i want the camera angle to be just like this')[:500]
+
 def _presenter_script():
-    """Owner-only demo helper: Ctrl+. attaches the demo reference clip and types
-    the brief. It never sends; the presenter marks the moment and presses Send."""
-    text=json.dumps(presenter_brief()).replace('<','\\u003c')
-    return ("<script>(()=>{const SAY="+text+";let run=0;"
+    """Owner-only demo helper: Ctrl+. attaches the demo reference clip, types the
+    brief, marks the moment and types a note about it. It never sends."""
+    data=json.dumps({'say':presenter_brief(),'at':presenter_moment(),'note':presenter_note()}).replace('<','\\u003c')
+    return ("<script>(()=>{const P="+data+";let run=0;"
+            "const pause=ms=>new Promise(r=>setTimeout(r,ms));"
+            "async function type(text,me){let i=0;while(i<text.length){if(me!==run)return false;i=Math.min(text.length,i+2+Math.floor(Math.random()*3));"
+            "ta.value=ta.dataset.base+text.slice(0,i);grow();ta.scrollTop=ta.scrollHeight;await pause(14+Math.random()*22)}return true}"
             "document.addEventListener('keydown',async e=>{if(!(e.ctrlKey&&(e.key==='.'||e.code==='Period')))return;e.preventDefault();const me=++run;"
-            "try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
+            "let clip=false;try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
             "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});const dt=new DataTransfer();dt.items.add(f);"
-            "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'))}}catch(err){}"
-            "ta.focus();ta.value='';let i=0;(function step(){if(me!==run)return;i=Math.min(SAY.length,i+2+Math.floor(Math.random()*3));"
-            "ta.value=SAY.slice(0,i);grow();ta.scrollTop=ta.scrollHeight;if(i<SAY.length)setTimeout(step,14+Math.random()*22)})()})})();</script>")
+            "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'));clip=true}}catch(err){}"
+            "ta.focus();ta.value='';ta.dataset.base='';if(!await type(P.say,me))return;if(!clip)return;"
+            "const v=document.querySelector('#previewvideo');"
+            "if(v.readyState<1)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}));if(me!==run)return;"
+            "await new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=P.at});if(me!==run)return;"
+            "ta.value=ta.value+'\\n\\n';document.querySelector('#markbtn').click();"
+            "ta.value=ta.value.replace(/\\n\\n \\[Reference/,'\\n\\n[Reference');ta.dataset.base=ta.value+' ';await type(P.note,me);ta.focus()})})();</script>")
 
 def dispatch_get(h,path):
     if path=='/inquire':

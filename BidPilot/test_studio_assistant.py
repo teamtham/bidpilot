@@ -293,11 +293,21 @@ class StudioAssistantTests(unittest.TestCase):
             owner.goto(self.base + '/inquire?new=1')
             owner.keyboard.press('Control+.')
             expect(owner.locator('#previewcard')).to_be_visible()
-            owner.wait_for_function("document.querySelector('#text').value.endsWith('studio@example.com')", timeout=20000)
-            self.assertTrue(owner.locator('#text').input_value().startswith("Hi, I'm Mei Lim from Juniper Cafe."))
+            owner.wait_for_function("document.querySelector('#text').value.endsWith('just like this')", timeout=30000)
+            typed = owner.locator('#text').input_value()
+            self.assertTrue(typed.startswith("Hi, I'm Mei Lim from Juniper Cafe."))
+            self.assertIn('studio@example.com\n\n[Reference at 37.6 seconds] i want the camera angle to be just like this', typed)
+            self.assertIn('Marked at 0:37', owner.locator('#markinfo').inner_text())
             self.assertEqual(owner.locator('#chipname').inner_text(), 'reference-clip.mp4')
             self.assertEqual(self.c.execute('SELECT COUNT(*) FROM inquiries').fetchone()[0], 0)  # nothing sent
+            with patch.object(assistant, 'generate', return_value=self.answer()):
+                owner.locator('#send').click()
+                owner.wait_for_url('**/i/*')
+                owner.get_by_text('What should viewers do after watching?', exact=True).wait_for()
             browser.close()
+        turn = self.c.execute("SELECT body, refs_json FROM inquiry_turns WHERE sender='buyer'").fetchone()
+        self.assertTrue(turn['body'].endswith('[Reference at 37.6 seconds] i want the camera angle to be just like this'))
+        self.assertEqual([(r['start'], r['end']) for r in json.loads(turn['refs_json'])], [(37.6, 37.6)])
 
     def test_browser_submit_is_optimistic_while_assistant_replies(self):
         import time
