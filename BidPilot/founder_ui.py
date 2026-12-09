@@ -970,10 +970,10 @@ async function approveFlow(d){
  S.busy=false;delete S.drafts[d.id];
  var vs=(c.result&&c.result.violations)||[];vs.forEach(function(x){x.message=x.message||c.message});
  S.check[d.id]=fromViolations(d,vs,!!c.ok);
- if(c.ok){S.confirm={deal:d.id,kind:'approve',vid:vid,ids:ids};render()}
+ if(c.ok)await doApprove(d,{deal:d.id,kind:'approve',vid:vid,ids:ids})
  else{render();var k=S.check[d.id];say('Not sent. '+(k.safe.ok?(k.price.msg||c.message||'The check did not pass.'):k.safe.msg.replace('Blocked: ','')+'.'))}}
-async function doApprove(d){
- var cf=S.confirm,ids=cf.ids.length===d.opts.length?undefined:cf.ids,mail=canEmail(d)?mailText(d):null,r;S.busy=true;render();
+async function doApprove(d,cf){
+ cf=cf||S.confirm;var ids=cf.ids.length===d.opts.length?undefined:cf.ids,mail=canEmail(d)?mailText(d):null,r;S.busy=true;render();
  if(mail){
   if(!mailOf(d).to){var rc=await api('/api/recipient',{deal_id:d.id,email:mailTo(d)});if(!rc.ok){S.busy=false;S.confirm=null;render();say('Not sent. '+(rc.message||'The email address was refused.'));return}}
   var rv=await api('/api/release-review',{version_id:cf.vid,option_ids:ids});
