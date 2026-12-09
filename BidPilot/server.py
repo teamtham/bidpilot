@@ -743,7 +743,11 @@ class Handler(BaseHTTPRequestHandler):
             valid = False
         if not valid:
             return self.not_found()
-        return self.send_html(render_client_html(self.conn, version, preview=False))
+        page = render_client_html(self.conn, version, preview=False)
+        if self.owner_ok():
+            # Only the signed-in owner's own browser gets the demo shortcut.
+            page = with_presenter_shortcut(self.conn, version, page)
+        return self.send_html(page)
 
     def stock_media(self, name):
         """Public stock footage used on client proposal pages (fixed allow-list)."""
@@ -1007,6 +1011,41 @@ def _change_chat_html(conn, version, preview, counter_design, change_panel):
            '<button class="btn link" type="button" aria-controls="change-panel" onclick="toggleChange(this)">Open the form</button></span>') +
         '</aside>' + ('' if preview else change_panel) +
         '</section>')
+
+
+_ORDINALS = {2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth'}
+
+
+def presenter_change_text(conn, version):
+    """The change request the presenter shortcut types. BIDPILOT_PRESENTER_CHANGE overrides it."""
+    custom = (os.environ.get('BIDPILOT_PRESENTER_CHANGE') or '').strip()
+    if custom:
+        return custom[:1000]
+    try:
+        base = change_chat.state(conn, version)['base']
+        count = int(base.get('count') or 0)
+        budget = float(base.get('budget') or 0)
+    except (KeyError, TypeError, ValueError):
+        count, budget = 0, 0
+    nth = _ORDINALS.get(count + 1)
+    text = ('Could you add a ' + nth + ' video' if nth else 'Could you add one more video') + ', with captions on all of them?'
+    if budget > 0:
+        stretch = int(math.ceil(budget * 1.1 / 100.0) * 100)
+        return text + ' Same deadline, and we can go up to S$' + format(stretch, ',') + '.'
+    return text + ' Same deadline please.'
+
+
+def with_presenter_shortcut(conn, version, page):
+    """Owner-only demo helper on the client page: Ctrl+. types a prepared change
+    request into the change chat. It never sends; the presenter presses Send."""
+    text = json.dumps(presenter_change_text(conn, version)).replace('<', '\\u003c')
+    script = ("<script>(()=>{const SAY=" + text + ";let run=0;"
+              "document.addEventListener('keydown',e=>{if(!(e.ctrlKey&&e.key==='.'))return;"
+              "const box=document.querySelector('#cc-in');if(!box||box.disabled)return;e.preventDefault();"
+              "const me=++run;box.scrollIntoView({behavior:'smooth',block:'center'});box.focus();box.value='';let i=0;"
+              "(function step(){if(me!==run)return;box.value=SAY.slice(0,++i);box.dispatchEvent(new Event('input',{bubbles:true}));"
+              "if(i<SAY.length)setTimeout(step,28+Math.random()*45)})()})})();</script>")
+    return page.replace('</body>', script + '</body>', 1) if '</body>' in page else page + script
 
 
 def render_client_html(conn, version, preview=False, preview_ids=None):

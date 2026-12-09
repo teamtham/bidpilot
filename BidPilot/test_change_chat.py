@@ -50,6 +50,19 @@ class ChangeChatTests(unittest.TestCase):
         self.assertNotIn("Explore studio work", page)
         self.assertIn('id="rc-count"', page)          # the form stays as a fallback
 
+    def test_presenter_shortcut_only_for_the_owner(self):
+        f = self.flow("cc-presenter")
+        _, client = self.get(f["url"], token=False)
+        self.assertNotIn("with captions on all of them", client)
+        self.assertNotIn("ctrlKey", client)
+        _, owner = self.get(f["url"], token=True)
+        self.assertIn("ctrlKey", owner)
+        self.assertIn("with captions on all of them", owner)
+        with patch.dict(os.environ, {"BIDPILOT_PRESENTER_CHANGE": "Could we add a third video? </script> S$2,500 is fine."}):
+            _, custom = self.get(f["url"], token=True)
+        self.assertIn("S$2,500 is fine", custom)
+        self.assertNotIn("</script> S$2,500", custom)
+
     def test_chat_fills_terms_and_change_is_priced(self):
         f = self.flow("cc-flow")
         first = self.chat(f, "Can we add a fourth video and get them by 4 Dec? We're opening earlier.")
