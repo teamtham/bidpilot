@@ -238,6 +238,15 @@ def alternatives(offer, weeks, as_of, config, unit_hours, buffer_pct):
         available = capacity(weeks, as_of, due, rules["capacity_buffer_pct"])
         return draft, estimate_offer(draft, config, unit_hours, buffer_pct, available)
 
+    def quote(estimate):
+        # The rate card can come out under the minimum (hours x minimum rate) when
+        # the run has little past-job evidence and carries a bigger time buffer.
+        # Quote the minimum then, so a scope that fits the calendar is still
+        # offered instead of silently dropping to a smaller one.
+        if estimate["list_sgd"] >= estimate["floor_sgd"]:
+            return estimate["list_sgd"]
+        return float(math.ceil(estimate["floor_sgd"]))
+
     def fits(estimate, price):
         minimum = estimate["list_sgd"] * (1 - rules["discount_limit_pct"] / 100)
         return (estimate["planning_hours"] <= estimate["capacity_hours"]
@@ -260,16 +269,16 @@ def alternatives(offer, weeks, as_of, config, unit_hours, buffer_pct):
     early_fit = None
     for size in range(count, 0, -1):
         draft, checked = candidate(size, original_deadline)
-        if fits(checked, checked["list_sgd"]):
+        if fits(checked, quote(checked)):
             early_fit = (draft, checked)
-            save("hold_date", draft, checked, checked["list_sgd"])
+            save("hold_date", draft, checked, quote(checked))
             break
 
     budget_fit = None
     for size in range(count, 0, -1):
         for due in fridays:
             draft, checked = candidate(size, due)
-            price = min(budget, checked["list_sgd"])
+            price = min(budget, quote(checked))
             if fits(checked, price):
                 budget_fit = (draft, checked, price)
                 break
@@ -280,9 +289,9 @@ def alternatives(offer, weeks, as_of, config, unit_hours, buffer_pct):
     full_fit = None
     for due in fridays:
         draft, checked = candidate(count, due)
-        if fits(checked, checked["list_sgd"]):
+        if fits(checked, quote(checked)):
             full_fit = (draft, checked)
-            save("hold_scope", draft, checked, checked["list_sgd"])
+            save("hold_scope", draft, checked, quote(checked))
             break
 
     if early_fit and full_fit:
@@ -293,7 +302,7 @@ def alternatives(offer, weeks, as_of, config, unit_hours, buffer_pct):
                 {"deliverables": early["deliverables"], "deadline": early["deadline"]},
                 {"deliverables": count - early["deliverables"], "deadline": full["deadline"]},
             ]
-            save("phased", full, full_estimate, full_estimate["list_sgd"], phases, early_estimate)
+            save("phased", full, full_estimate, quote(full_estimate), phases, early_estimate)
     return options, metrics
 
 

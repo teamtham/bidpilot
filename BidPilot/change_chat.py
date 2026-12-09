@@ -236,8 +236,16 @@ def _live_version(conn, token):
     return version
 
 
+_QUOTES = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
+
+
 def _sentence(text):
     text = text.strip()
+    # A client who wraps their words in quote marks would otherwise show up
+    # double-quoted wherever their words are quoted back.
+    while (len(text) > 1 and _QUOTES.get(text[0]) == text[-1]
+           and text[0] not in text[1:-1] and text[-1] not in text[1:-1]):
+        text = text[1:-1].strip()
     return text if not text or text[-1] in ".!?" else text + "."
 
 

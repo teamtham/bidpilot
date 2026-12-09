@@ -335,6 +335,7 @@ function build(){
  ((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){var k=j.deal_id;if(!byClient[k]){byClient[k]={id:k,client:j.client,c:(c++%3)+1,h:{},deal:k};JOBS.push(byClient[k])}byClient[k].h[j.week]=(byClient[k].h[j.week]||0)+j.hours});
  ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info'||removed(raw))return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
  if(!S.deal||!DEALS[S.deal]){var first=ORDER.map(function(k){return DEALS[k]}).filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1})[0]||DEALS[ORDER[0]];S.deal=first?first.id:null}}
+function unquote(t){t=String(t||'').trim();var m;while((m=/^(["'\u201c\u2018])([\s\S]*)(["'\u201d\u2019])\.?$/.exec(t))&&({'"':'"',"'":"'",'\u201c':'\u201d','\u2018':'\u2019'})[m[1]]===m[3]&&m[2].indexOf(m[1])<0&&m[2].indexOf(m[3])<0)t=m[2].trim();return t||null}
 function removed(raw){return raw.phase==='closed'&&(raw.steps||[]).some(function(s){return s.step_key==='release_booking'})}
 function model(raw){
  var v=latest(raw),off=(raw.offers.length?raw.offers[raw.offers.length-1].offer:null)||{},d={raw:raw,v:v,id:raw.deal_id,client:raw.client};
@@ -358,7 +359,7 @@ function model(raw){
  if(e&&d.ask){var all=(v.capacity_changes&&v.capacity_changes.length)?v.capacity_changes.map(function(x){return {week:x.week,free:Math.max(0,x.before)}}):weeksUpTo(d.ask.by).map(function(w){return {week:w.week,free:liveFree(w)}});
   d.est={need:e.planning_hours,free:e.capacity_hours,fit:['accept','accept_with_approval'].indexOf(v.verdict)>-1,list:e.list_sgd,lowest:e.floor_sgd,rate:e.planning_hours?e.list_sgd/e.planning_hours:0,past:(v.comparables&&v.comparables.used||[]).length,buffer:e.buffer_pct==null?15:e.buffer_pct,all:all}}
  var inbound=raw.messages.filter(function(m){return m.direction==='inbound'});
- d.said=inbound.length?inbound[inbound.length-1].body:null;
+ d.said=inbound.length?unquote(inbound[inbound.length-1].body):null;
  var meta={};(v&&v.option_meta||[]).forEach(function(m){meta[m.option_id]=m});
  d.opts=(v&&v.options||[]).map(function(o){var m=meta[o.option_id]||{},met=(v.option_metrics||{})[o.option_id]||((v.options.length===1&&v.estimate)?v.estimate:null),desc;
   if((o.phases||[]).length>1)desc=o.phases.map(function(ph,i){return ph.deliverables+(i?' more':' video'+(ph.deliverables===1?'':'s'))+' by '+lab(ph.deadline)}).join(', ');
