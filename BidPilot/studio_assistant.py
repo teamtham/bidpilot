@@ -361,9 +361,16 @@ def respond(c, inquiry):
             diagnostic(stage, 'returned')
         # Repair contract errors with the model, never by dropping or rewriting facts.
         # Two repair rounds before the buyer is asked to retry.
+        # A media update (or decline follow-up) answers no new buyer message: the
+        # buyer's words were already read in the previous reply. The model often
+        # repeats the brief facts or email here; drop them rather than fail the turn.
+        no_new_turn = seq <= row['processed_seq']
         for attempt in range(3):
             stage = 'validation'
             fact_index = None
+            if no_new_turn and isinstance(answer, dict):
+                answer['fact_changes'] = []
+                answer.pop('proposal_email', None)
             try:
                 latest_text = next((t['body'] for t in reversed(ctx['turns']) if t['sender'] == 'buyer'), '')
                 chat._check_buyer_text(c, inquiry, answer['reply'], allow_scoping_question=True)
@@ -422,6 +429,9 @@ def respond(c, inquiry):
                     feedback['instruction'] += ' production_cues are only allowed for the pending media update and must cite observation IDs from that analysis, with number-free grounded body and uncertainty. When no media update is pending, omit production_cues and store the buyer preference as grounded fact_changes.'
                 answer = generate(parts + [{'text': json.dumps(feedback)}])
                 diagnostic(stage, 'returned')
+        if no_new_turn and isinstance(answer, dict):
+            answer['fact_changes'] = []
+            answer.pop('proposal_email', None)
         changes = answer['fact_changes']
         if not isinstance(changes, list) or not all(isinstance(f, dict) for f in changes):
             raise ValueError('invalid_fact')

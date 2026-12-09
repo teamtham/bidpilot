@@ -816,6 +816,30 @@ class StudioAssistantTests(unittest.TestCase):
             self.assertNotIn('7891', json.dumps(model.call_args.args))
         self.assertEqual(chat.context(self.c, {'inquiry_id':self.i})['revision'], rev)
 
+    def test_media_update_after_full_brief_ignores_repeated_facts(self):
+        brief = ("Hi, I'm Mei Lim from Juniper Cafe. We need 2 short product promo videos for Instagram. "
+                 "Captions: not needed. Please send the proposal to mei_lim@example.com")
+        with patch.object(assistant, 'generate', return_value=self.answer(facts=[
+                {'subject': 'deliverables.count', 'value': 2, 'status': 'confirmed'}])):
+            self.start(brief)
+        rev = chat.context(self.c, {'inquiry_id': self.i})['revision']
+        self.seed_reference()
+        repeated = self.answer('Thanks for the reference. Which part of it should shape the opening?', facts=[
+            {'subject': 'deliverables.count', 'value': 2, 'status': 'confirmed'},
+            {'subject': 'captions', 'value': 'not needed for the others', 'status': 'confirmed'}],
+            proposal_email={'email': 'mei_lim@example.com', 'confirmed': True})
+        with patch.object(assistant, 'reference_frame', create=True), \
+                patch.object(chat, 'reference_frame', return_value={'mime': 'image/jpeg', 'data_base64': 'Zm9v'}), \
+                patch.object(assistant, 'generate', return_value=repeated) as model:
+            _, result = self.post(self.url + '/retry', {})
+        self.assertEqual(result['assistant_status'], 'complete')
+        self.assertEqual(model.call_count, 1)
+        self.assertEqual(self.c.execute('SELECT status FROM media_notifications').fetchone()[0], 'done')
+        ctx = chat.context(self.c, {'inquiry_id': self.i})
+        self.assertEqual(ctx['turns'][-1]['body'], 'Thanks for the reference. Which part of it should shape the opening?')
+        self.assertEqual(len([f for f in ctx['facts'] if f['subject'] == 'deliverables.count']), 1)
+        self.assertGreater(ctx['revision'], rev)
+
     def test_media_only_update_and_stale_lease(self):
         with patch.object(assistant,'generate',return_value=self.answer()):
             self.start()
