@@ -540,8 +540,10 @@ class Handler(BaseHTTPRequestHandler):
                                email_subject=data.get('email_subject'), email_body=data.get('email_body'))
             if res['ok'] and path == '/api/approve-and-send':
                 import delivery
-                result = delivery.deliver_once(self.conn, data['version_id'])
-                res['email_status'] = result['status']
+                # Answer at once; the email goes out on its own thread and the
+                # dashboard picks up the outcome from the outbox.
+                if res.get('email_status') == 'queued':
+                    res['email_status'] = delivery.send_soon(self.server.db_path, data['version_id'])['status']
             return self.send_json(_explained(res), 200 if res["ok"] else 409)
 
         if path == "/api/reject":
@@ -1088,6 +1090,25 @@ def with_presenter_shortcut(conn, version, page):
     return page.replace('</body>', script + '</body>', 1) if '</body>' in page else page + script
 
 
+def _page_intro(text):
+    """The page's introduction without the email-only parts. The saved draft
+    doubles as the covering email, so it can carry the greeting, the
+    "Your proposal: <link>" line and the sign-off; none belong on the page."""
+    paragraphs = []
+    for para in re.split(r'\n\s*\n', (text or '').strip()):
+        lines = [l for l in para.split('\n')
+                 if not re.match(r'\s*your proposal\s*:', l, re.I)
+                 and not re.search(r'(https?://\S*)?/p/[A-Za-z0-9_-]{16,}|\[proposal link\]', l)]
+        para = '\n'.join(lines).strip()
+        if para:
+            paragraphs.append(para)
+    if paragraphs and re.fullmatch(r'(hi|hello|hey|dear)\b[^\n]{0,60}[,!]?', paragraphs[0], re.I):
+        paragraphs.pop(0)
+    if paragraphs and re.fullmatch(r'((best|thanks|cheers|regards|warm regards|kind regards|thank you)[,!]?\s*)?alex( tan)?[.!]?', paragraphs[-1], re.I | re.S):
+        paragraphs.pop()
+    return '\n\n'.join(paragraphs)
+
+
 def render_client_html(conn, version, preview=False, preview_ids=None):
     """Client-facing page. Only approved public option terms cross the
     boundary: no floor, capacity, internal metrics or other client names."""
@@ -1156,7 +1177,7 @@ def render_client_html(conn, version, preview=False, preview_ids=None):
     title = "Alex Tan Productions — your proposal" if not preview else "Owner preview — client page"
     story_html = commerce.proposal_html(conn, version, preview)
     hero_title = composed["headline"] or ("Pick the option that fits" if counter_design else "Your proposal")
-    hero_intro = composed["introduction"] or version["draft_body"]
+    hero_intro = _page_intro(composed["introduction"] or version["draft_body"])
     # Keep all prose in the saved, checked composition. Never invent a shoot
     # slot, first-cut schedule, payment split or budget-fit claim for decoration.
     # The steps strip already says what happens next, so a written "Next step"

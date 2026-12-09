@@ -754,6 +754,7 @@ function emailBox(d){
 function mailSent(d){
  var e=mailOf(d),x=e&&e.sent;if(!x)return '';
  if(x.status==='accepted')return '<p class="mailsent">Emailed to '+esc(x.recipient)+(x.accepted_at?' on '+esc(when(x.accepted_at)):'')+': “'+esc(x.subject)+'”</p>';
+ if(x.status==='queued'||x.status==='sending')return '<p class="mailsent">Sending to '+esc(x.recipient)+'…</p>';
  if(x.status==='failed')return '<p class="mailsent bad">The email to '+esc(x.recipient)+' didn’t go out. '+esc(x.error||'')+'</p><div class="row" style="margin-top:0"><button class="btn sm" data-act="retryMail" data-vid="'+esc(x.version_id)+'">Try the email again</button></div>';
  return '<p class="mailsent bad">The email to '+esc(x.recipient)+' may not have gone out. Check your Gmail Sent folder before sending it again.</p>'}
 function counterView(d){
@@ -978,7 +979,7 @@ async function doApprove(d){
   var rv=await api('/api/release-review',{version_id:cf.vid,option_ids:ids});
   r=rv.ok?await api('/api/approve-and-send',{version_id:cf.vid,option_ids:ids,reviewed_digest:rv.reviewed_digest,email_subject:mail.subject,email_body:mail.body}):rv;
   if(r.ok){S.busy=false;S.confirm=null;delete S.check[d.id];delete S.mail[d.id];await refreshState(false);topPane();
-   say(r.email_status==='accepted'?'Proposal page created and emailed to '+mailOf(DEALS[d.id]||d).to+'.':'Proposal page created, but the email didn’t go out. Copy the link or try the email again.');return}}
+   say(r.email_status==='accepted'?'Proposal page created and emailed to '+mailOf(DEALS[d.id]||d).to+'.':r.email_status==='sending'||r.email_status==='queued'?'Proposal page created. Sending the email to '+mailOf(DEALS[d.id]||d).to+' now.':'Proposal page created, but the email didn’t go out. Copy the link or try the email again.');return}}
  else r=await api('/api/approve',{version_id:cf.vid,option_ids:ids});
  if(!r.ok&&(r.reasons||[]).indexOf('capacity_changed')>-1){S.confirm=null;d.v.version_id=cf.vid;if(await freshen(d,true))return}
  S.busy=false;S.confirm=null;delete S.check[d.id];

@@ -11,7 +11,9 @@ import json
 import os
 import re
 import smtplib
+import socket
 import ssl
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -257,6 +259,70 @@ def _tls_context():
         return ssl.create_default_context()
 
 
+def _ipv4_first(host, port, timeout):
+    """Connect with a short connect timeout, IPv4 addresses first. Some hosts
+    (Railway among them) have no IPv6 route, and trying gmail's IPv6 address
+    first stalls the whole send until it times out."""
+    infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    infos.sort(key=lambda info: info[0] != socket.AF_INET)
+    last = None
+    for family, kind, proto, _, address in infos:
+        sock = socket.socket(family, kind, proto)
+        sock.settimeout(min(timeout, 8))
+        try:
+            sock.connect(address)
+            sock.settimeout(timeout)
+            return sock
+        except OSError as exc:
+            sock.close()
+            last = exc
+    raise last or OSError('no address for ' + host)
+
+
+_REAL_SMTP, _REAL_SMTP_SSL = smtplib.SMTP, smtplib.SMTP_SSL
+
+
+def _connect_ipv4_first(smtp, host, port):
+    if isinstance(smtp, _REAL_SMTP):
+        smtp._host = host  # TLS checks the certificate against the name, not the address
+        wrap = isinstance(smtp, _REAL_SMTP_SSL)
+
+        def get_socket(h, p, timeout):
+            sock = _ipv4_first(h, p, timeout)
+            return smtp.context.wrap_socket(sock, server_hostname=host) if wrap else sock
+        smtp._get_socket = get_socket
+    smtp.connect(host, port)
+
+
+def deliver_in_background(db_path, version_id):
+    """Send the queued email on its own thread so Approve and send answers at
+    once. The outbox row carries the outcome; the dashboard polls it."""
+    def run():
+        conn = db.connect(db_path)
+        try:
+            deliver_once(conn, version_id)
+        except Exception as exc:  # the outbox row stays queued; retry is offered
+            print('BidPilot proposal email failed: ' + type(exc).__name__, flush=True)
+        finally:
+            conn.close()
+    worker = threading.Thread(target=run, name='proposal-email', daemon=True)
+    worker.start()
+    return worker
+
+
+def send_soon(db_path, version_id, wait=3.0):
+    """Start the send and wait a moment for it: a quick send reports its real
+    outcome, a slow one answers 'sending' and finishes in the background."""
+    deliver_in_background(db_path, version_id).join(wait)
+    conn = db.connect(db_path)
+    try:
+        row = conn.execute('SELECT status,error FROM proposal_outbox WHERE version_id=?', (version_id,)).fetchone()
+    finally:
+        conn.close()
+    status = row['status'] if row else 'sending'
+    return {'status': 'sending' if status == 'queued' else status, 'error': row['error'] if row else None}
+
+
 class MailRejected(Exception):
     """A request was rejected before a message could have been accepted."""
 
@@ -330,8 +396,13 @@ def deliver_once(conn, version_id, retry=False, transport=None):
         else:
             security = os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls')
             host, port = os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
-            smtp = (smtplib.SMTP_SSL(host, port, timeout=30) if security == 'ssl'
-                    else smtplib.SMTP(host, port, timeout=30))
+            try:
+                smtp = (smtplib.SMTP_SSL(timeout=30) if security == 'ssl'
+                        else smtplib.SMTP(timeout=30))
+                _connect_ipv4_first(smtp, host, port)
+            except OSError as exc:
+                # Nothing was handed to the mail server, so a retry is safe.
+                raise MailRejected('Could not reach the mail server from this server; nothing was sent') from exc
             try:
                 if security == 'starttls':
                     smtp.starttls(context=_tls_context())
