@@ -605,8 +605,6 @@ button,input,textarea{font:inherit;color:inherit}
 .chipfile{display:flex;align-items:center;gap:8px;margin:0 14px 8px;font-size:12.5px;padding:5px 6px 5px 10px;border-radius:999px;background:var(--s-tint);justify-self:start;align-self:flex-start;max-width:calc(100% - 28px)}
 .chipfile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chipfile button{border:0;background:#fff;border-radius:50%;width:22px;height:22px;line-height:1;cursor:pointer;flex:none}
-.firstref{margin:0 14px 8px;padding:10px;border:1px solid var(--s-line);border-radius:10px;background:#fff;display:grid;gap:8px}
-.firstref video{width:100%;max-height:220px;border-radius:6px;background:#000}
 .firstref .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
 .firstref .marked{color:var(--s-ink);font-weight:600}
 .firstref .hint{color:var(--s-mute)}
@@ -719,6 +717,8 @@ _UI_COMMON_JS = _UI_COMMON_JS_RAW.replace('__BRIEF_FIELDS__', json.dumps([[n,p] 
 
 def _start_page():
     return (_ui_head('Start an inquiry') + _ui_chat('Start a private inquiry', ['Social videos for a launch', 'A brand film', 'An interview or event']) + _UI_BRIEF +
+            '<section class="card" id="previewcard" hidden><h2>Your references</h2><div class="asset firstref"><p id="previewname"></p><video id="previewvideo" controls playsinline preload="metadata" aria-label="Selected reference clip"></video>'
+            '<div class="row"><button type="button" class="btn g" id="markbtn">Refer to this moment</button><span class="hint" id="markinfo">Play or scrub to the moment you mean, then tap.</span></div></div></section>' +
             '<p class="small muted resume" id="resumebox" hidden><a id="resume">Continue your private inquiry</a></p></aside></main>'
             '<script>' + _UI_COMMON_JS + r'''
 const turns=document.querySelector('#turns'),msg=document.querySelector('#status'),link=document.querySelector('#resume');
@@ -726,8 +726,8 @@ turns.append(bubble('bot','Hi! What are you making, and where will people watch 
 let resuming=false;
 if(new URLSearchParams(location.search).has('new')){clearToken()}
 else{let saved=savedToken();if(saved){resuming=true;msg.textContent='Resuming your conversation…';fetch('/i/'+saved+'/state').then(r=>{if(r.ok){location.replace('/i/'+saved)}else{clearToken();msg.textContent=''}}).catch(()=>{msg.textContent=''}).finally(()=>{resuming=false})}}
-const pv=document.createElement('div');pv.className='firstref';pv.id='previewcard';pv.hidden=true;pv.innerHTML='<span class="sr" id="previewname"></span><video id="previewvideo" controls playsinline preload="metadata" aria-label="Selected reference clip"></video><div class="row"><button type="button" class="btn g" id="markbtn">Refer to this moment</button><span class="hint" id="markinfo">Play or scrub to the moment you mean, then tap.</span></div>';document.querySelector('#form').before(pv);
-const pvv=pv.querySelector('video'),markinfo=pv.querySelector('#markinfo');let mark=null,previewURL='';
+const pv=document.querySelector('#previewcard');
+const pvv=document.querySelector('#previewvideo'),markinfo=pv.querySelector('#markinfo');let mark=null,previewURL='';
 const MARK_RE=/ ?\[Reference at [0-9.]+ seconds\]/g;
 function fmt(t){let m=Math.floor(t/60),x=Math.floor(t%60);return m+':'+String(x).padStart(2,'0')}
 function clearMark(){mark=null;ta.value=ta.value.replace(MARK_RE,'');grow();markinfo.className='hint';markinfo.textContent='Play or scrub to the moment you mean, then tap.'}
