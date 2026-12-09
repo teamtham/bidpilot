@@ -491,7 +491,7 @@ def tick(client, c):
         if outcome and outcome.get('compose'):
             enqueue(c, 'compose:' + outcome['compose'], 'compose', row['inquiry_id'], {'version_id': outcome['compose'], 'expected_revision': outcome['expected_revision']})
         with c:
-            c.execute("UPDATE qwenwork_work SET status=?,response_json=?,finished_at=? WHERE key=?", ('blocked' if outcome and outcome.get('blocked') else 'done', db.j(answer), time.time(), row['key']))
+            c.execute("UPDATE qwenwork_work SET status=?,response_json=?,finished_at=? WHERE key=?", ('blocked' if outcome and outcome.get('blocked') else 'stale' if outcome and outcome.get('stale') else 'done', db.j(answer), time.time(), row['key']))
     except (ValueError, KeyError, TypeError, OSError) as exc:
         c.rollback()
         reason = str(exc) if (str(exc).startswith('invalid_scope:') or str(exc) in ('sign_in_required', 'http_401', 'http_403', 'http_429', 'work_timeout', 'remote_turn_failed', 'reference_runtime_disabled', 'question_bank_mismatch', 'stale_revision', 'reference_duration_unavailable', 'invalid_reference_observation', 'unsafe_reference_cue', 'unverified_portfolio_selection', 'invalid_comparable_selection', 'ungrounded_fact', 'invalid_json', 'ungrounded_production_input', 'priced_revision_conflict')) else 'api_or_contract_failure'

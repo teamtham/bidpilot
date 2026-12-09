@@ -526,6 +526,16 @@ class ComposePortfolioTests(PipelineCase):
         self.assertTrue(outcome['version_id'])
 
 
+    def test_page_arriving_after_the_proposal_was_sent_is_dropped_quietly(self):
+        row = self.compose_row()
+        with self.c:  # the owner sent it before QwenWork finished
+            self.c.execute("UPDATE proposal_versions SET status='published' WHERE id=?", (self.version,))
+        answer = {'page': {'headline': 'Your cafe launch', 'introduction': 'A warm launch film.',
+                           'sections': [], 'portfolio': []}}
+        self.assertEqual(commercial.apply(self.c, row, answer), {'stale': True})
+        self.assertIsNone(self.c.execute('SELECT page_json FROM proposal_versions WHERE id=?', (self.version,)).fetchone()[0])
+
+
 class RuntimeSwitchTests(PipelineCase):
     def test_session_named_for_founder_visibility(self):
         inquiry = self.inquiry()

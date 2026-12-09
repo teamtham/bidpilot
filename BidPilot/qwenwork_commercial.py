@@ -198,7 +198,17 @@ def apply(c, row, answer):
         if not isinstance(page['portfolio'], list) or any(
                 not isinstance(item, dict) or item.get('asset_id') not in allowed for item in page['portfolio']):
             raise ValueError('unverified_portfolio_selection')
-    result = commerce.save_page(c, version['id'], page)
+    try:
+        result = commerce.save_page(c, version['id'], page)
+    except ValueError as exc:
+        if str(exc) != 'stale_or_uneditable_version':
+            raise
+        # The owner sent this version (or a client change replaced it) before
+        # QwenWork finished writing its page. Nothing is wrong: drop the late page.
+        import qwenwork_runtime
+        qwenwork_runtime._api_step(c, row['inquiry_id'], 'compose', 'ok',
+                                   'QwenWork page arrived after this proposal was already sent or replaced; not used')
+        return {'stale': True}
     outcome = core.check_draft(c, result['version_id'])
     import qwenwork_runtime
     qwenwork_runtime._api_step(c, row['inquiry_id'], 'compose', 'ok', 'Proposal page composed via QwenWork API')
