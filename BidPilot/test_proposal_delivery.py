@@ -174,6 +174,21 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertTrue(shown.startswith('https://proposals.example.com/p/'), shown)
         self.assertEqual(shown, result['url'])
 
+    def test_owner_types_the_client_email_when_the_chat_had_none(self):
+        self.start()
+        self.turn('Juniper Cafe requests three videos with captions by 2026-12-11 and budget 2700.')
+        priced = self.rpc('price_inquiry_scope', {'inquiry_id': self.inquiry, 'expected_revision': 0, 'offer_request': INQUIRY})
+        deal = lambda: [d for d in json.loads(self.http('GET', '/api/state', owner=True)[1])['deals'] if d['deal_id'] == priced['deal_id']][0]
+        before = deal()['email']
+        self.assertIsNone(before['to'])
+        self.assertTrue(before['link_path'].startswith('/p/'))
+        status, raw = self.http('POST', '/api/recipient', {'deal_id': priced['deal_id'], 'email': 'not an email'}, owner=True)
+        self.assertEqual(status, 400)
+        status, raw = self.http('POST', '/api/recipient', {'deal_id': priced['deal_id'], 'email': 'mei@example.com'}, owner=True)
+        self.assertEqual(status, 200, raw)
+        self.assertEqual(deal()['email']['to'], 'mei@example.com')
+        self.assertEqual(deal()['email']['link_path'], before['link_path'])
+
     def test_link_token_sits_inside_the_message(self):
         self.assertEqual(delivery.with_link('Hi Mei,\n\nIt is ready.\n\nAlex'),
                          'Hi Mei,\n\nIt is ready.\n\nYour proposal: [proposal link]\n\nAlex')

@@ -510,13 +510,13 @@ function checks(d){
  if(counter){h='';if(c&&!passed){if(!c.safe.ok)h+=row(c.safe,'Safe to send','');if(!c.price.ok)h+=row(c.price,'Price matches the estimate','');if(!c.safe.ok&&cleanDraft(d))h+='<div class="row" style="margin-top:0"><button class="btn" data-act="clean">Use the clean draft</button></div>'}}
  if(S.confirm&&S.confirm.deal===d.id){
   var n=d.phase==='info'?0:ticked(d).length;
-  h+='<div class="confirm"><b>'+(S.confirm.kind==='approve'?(d.phase==='info'?'Send this question to '+esc(d.client)+'?':'Checks passed. '+(canEmail(d)?'Email ':'Send ')+n+' option'+(n===1?'':'s')+' to '+esc(d.client)+'?'):'Reject this deal?')+'</b><p class="note" style="margin:4px 0 8px">'+(S.confirm.kind==='approve'?(d.phase==='info'?'The client gets your question. Nothing else goes out.':(canEmail(d)?'This creates their private proposal page and emails the link to '+esc(mailOf(d).to)+' from your Gmail. Only the ticked options are shown to them.':'This creates the client’s private proposal page. Only the ticked options are shown to them.')):'Nothing is sent to the client. The deal moves to Closed and keeps its history.')+'</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="'+(S.confirm.kind==='approve'?'doApprove':'doReject')+'"'+(S.busy?' disabled':'')+'>'+(S.confirm.kind==='approve'?'Yes, send':'Yes, reject')+'</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
+  h+='<div class="confirm"><b>'+(S.confirm.kind==='approve'?(d.phase==='info'?'Send this question to '+esc(d.client)+'?':'Checks passed. '+(canEmail(d)?'Email ':'Send ')+n+' option'+(n===1?'':'s')+' to '+esc(d.client)+'?'):'Reject this deal?')+'</b><p class="note" style="margin:4px 0 8px">'+(S.confirm.kind==='approve'?(d.phase==='info'?'The client gets your question. Nothing else goes out.':(canEmail(d)?'This creates their private proposal page and emails the link to '+esc(mailTo(d))+' from your Gmail. Only the ticked options are shown to them.':'This creates the client’s private proposal page. Only the ticked options are shown to them.')):'Nothing is sent to the client. The deal moves to Closed and keeps its history.')+'</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="'+(S.confirm.kind==='approve'?'doApprove':'doReject')+'"'+(S.busy?' disabled':'')+'>'+(S.confirm.kind==='approve'?'Yes, send':'Yes, reject')+'</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
  else if(counter)h+='<div class="sendrow">'+(passed?'<span class="passline">✓ Safe to send, price matches</span>':c?'':'<span class="note">Checked when you press Approve and send.</span>')+'<span class="acts2"><button class="btn danger" data-act="reject">Reject</button><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button></span></div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'');
  else h+='<div class="row"><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button>'+(d.phase==='info'?'':'<button class="btn danger" data-act="reject">Reject</button>')+'</div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'<p class="lock">'+(d.phase==='info'?'Nothing goes out before you approve.':'Runs the checks, then creates the client’s private proposal page. Nothing goes out before you approve.')+'</p>');
  return h}
 function draftText(d){if(S.drafts[d.id]!=null)return S.drafts[d.id];if(d.phase==='info')return d.question||'';
  /* When the proposal is emailed, the email message is the one message: it starts from QwenWork's email draft. */
- var e=canEmail(d)&&mailOf(d);if(e&&e.body&&!e.owner_edited)return e.body;return d.v?d.v.draft:''}
+ var e=hasMail(d)&&mailOf(d);if(e&&e.body&&!e.owner_edited)return e.link_path?e.body.split('[proposal link]').join(location.origin+e.link_path):e.body;return d.v?d.v.draft:''}
 function draftPanel(d){
  return '<section class="panel"><h3><span>'+(d.phase==='info'?'Question for the client':'Draft message')+'</span><span class="note" style="font-weight:400">Click to edit</span></h3><textarea id="draft" aria-label="Draft message">'+esc(draftText(d))+'</textarea>'
  +'<div id="checkpanel">'+checks(d)+'</div></section>'}
@@ -736,14 +736,18 @@ function workRow(d){
  var s=list[(S.sim[d.id]||0)%list.length];
  return '<div class="sim"><div class="thumb" aria-hidden="true">Reel</div><b>'+esc(s.title)+'</b>'+(list.length>1?'<button class="btn sm" data-act="sim">Change</button>':'')+'</div>'}
 function mailOf(d){return d.raw.email||null}
-function canEmail(d){var e=mailOf(d);return !!(e&&e.to&&e.can_send)}
+function mailTo(d){var e=mailOf(d);if(e&&e.to)return e.to;var m=S.mail[d.id];return m&&m.to&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.to.trim())?m.to.trim():''}
+function canEmail(d){var e=mailOf(d);return !!(e&&e.can_send&&mailTo(d))}
+function hasMail(d){var e=mailOf(d);return !!(e&&(d.phase==='review'||d.phase==='counter'))}
 function mailText(d){var e=mailOf(d)||{},m=S.mail[d.id]||{};return {subject:m.subject!=null?m.subject:(e.subject||''),body:draftText(d)}}
 function emailBox(d){
  var e=mailOf(d);if(!e)return '';
- if(!e.to)return '<p class="mailnote">'+esc(d.client)+' hasn’t confirmed an email address in the chat, so nothing is emailed. Approve creates their private page and you share the link yourself.</p>';
- if(!e.can_send)return '<p class="mailnote">Email isn’t set up yet, so nothing is emailed to '+esc(e.to)+'. Approve creates their private page and you share the link yourself.</p>';
- var t=mailText(d);
- return '<div class="mail"><div class="mail-h"><b>Email to '+esc(d.client)+(e.drafted_by==='qwenwork'?'<span class="qw">Drafted by QwenWork</span>':'')+'</b><span>To '+esc(e.to)+(e.from?' · from '+esc(e.from):'')+'</span></div>'
+ var t=mailText(d),typed=(S.mail[d.id]||{}).to||'';
+ var to=e.to?'<span>To '+esc(e.to)+(e.from?' · from '+esc(e.from):'')+'</span>':'';
+ var note=!e.can_send?'<p class="mailnote" style="margin:0">This dashboard can’t send email'+(/URL/.test(e.not_ready_reason||'')?' because its links only open on this computer. Email goes out from your online (Railway) dashboard.':' yet because Gmail isn’t set up here.')+' Approve still creates their page, and you share the link yourself.</p>':'';
+ return '<div class="mail"><div class="mail-h"><b>Email to '+esc(d.client)+(e.drafted_by==='qwenwork'?'<span class="qw">Drafted by QwenWork</span>':'')+'</b>'+to+'</div>'
+ +(e.to?'':'<label>To<input id="mto" type="email" placeholder="Client’s email address" value="'+esc(typed)+'"></label>'+(e.can_send?'':''))
+ +note
  +'<label>Subject<input id="msubj" maxlength="150" value="'+esc(t.subject)+'"></label>'
  +'<label>Message<textarea id="draft" aria-label="Email message">'+esc(t.body)+'</textarea></label>'+'</div>'}
 function mailSent(d){
@@ -758,7 +762,7 @@ function counterView(d){
  if(d.est&&d.ask)h+=gaps(d);
  h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
  h+=step(2,'Show them similar work',workRow(d));
- h+=step(3,'Check the message and send',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ h+=step(3,'Check the message and send',(hasMail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>')+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
@@ -969,6 +973,7 @@ async function approveFlow(d){
 async function doApprove(d){
  var cf=S.confirm,ids=cf.ids.length===d.opts.length?undefined:cf.ids,mail=canEmail(d)?mailText(d):null,r;S.busy=true;render();
  if(mail){
+  if(!mailOf(d).to){var rc=await api('/api/recipient',{deal_id:d.id,email:mailTo(d)});if(!rc.ok){S.busy=false;S.confirm=null;render();say('Not sent. '+(rc.message||'The email address was refused.'));return}}
   var rv=await api('/api/release-review',{version_id:cf.vid,option_ids:ids});
   r=rv.ok?await api('/api/approve-and-send',{version_id:cf.vid,option_ids:ids,reviewed_digest:rv.reviewed_digest,email_subject:mail.subject,email_body:mail.body}):rv;
   if(r.ok){S.busy=false;S.confirm=null;delete S.check[d.id];delete S.mail[d.id];await refreshState(false);topPane();
@@ -1041,6 +1046,7 @@ document.addEventListener('click',async function(e){
 });
 document.addEventListener('change',function(e){var b=e.target.closest('[data-act="tick"]');if(b){var d=cur(),t=tickset(d);t[b.dataset.opt]=b.checked;delete S.check[d.id];render()}});
 document.addEventListener('input',function(e){
+ if(e.target.id==='mto'){var dt=cur();S.mail[dt.id]=S.mail[dt.id]||{};S.mail[dt.id].to=e.target.value;var cp=document.getElementById('checkpanel');if(cp)cp.innerHTML=checks(dt)}
  if(e.target.id==='msubj'){var dm=cur();S.mail[dm.id]=S.mail[dm.id]||{};S.mail[dm.id].subject=e.target.value}
  if(e.target.id==='draft'){var d=cur();S.drafts[d.id]=e.target.value;delete S.check[d.id];S.confirm=null;var p=document.getElementById('checkpanel');if(p)p.innerHTML=checks(d)}
  if(e.target.classList&&e.target.classList.contains('qty')&&e.target.id.indexOf('q-')===0){var d2=cur();S.qty[d2.id]=S.qty[d2.id]||{};S.qty[d2.id][e.target.id.slice(2)]=parseFloat(e.target.value)||0;var t=document.getElementById('esttotals');if(t)t.innerHTML=totalsHtml(readTotals(d2));var lp=document.getElementById('livest');if(lp){var tmp=document.createElement('div');tmp.innerHTML=liveEstimatePanel(d2);lp.replaceWith(tmp.firstChild)}}});

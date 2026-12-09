@@ -483,6 +483,16 @@ class Handler(BaseHTTPRequestHandler):
             digest, ids = delivery.review(self.conn, version, data.get('option_ids'))
             return self.send_json({'ok': True, 'reviewed_digest': digest, 'option_ids': ids})
 
+        if path == '/api/recipient':
+            import delivery
+            if not self.conn.execute('SELECT 1 FROM deals WHERE id=?', (data['deal_id'],)).fetchone():
+                return self.send_json({'ok': False, 'message': 'That deal no longer exists.'}, 404)
+            try:
+                email = delivery.save_owner_recipient(self.conn, data['deal_id'], data['email'])
+            except ValueError:
+                return self.send_json({'ok': False, 'message': 'That email address doesn’t look right.'}, 400)
+            return self.send_json({'ok': True, 'email': email})
+
         if path == '/api/retry-email':
             import delivery
             try:
@@ -1773,11 +1783,13 @@ def deal_email(conn, deal_id):
                         " FROM proposal_outbox o JOIN proposal_versions v ON v.id=o.version_id"
                         " WHERE v.deal_id=? ORDER BY o.created_at DESC LIMIT 1", (deal_id,)).fetchone()
     draft = delivery.draft(conn, version, delivery.reserved_url(conn, deal_id))
+    reserved = conn.execute("SELECT token FROM proposal_link_reserve WHERE deal_id=?", (deal_id,)).fetchone()
     return {"to": target["email"] if target and target["confirmed"] else None,
             "subject": draft["subject"], "body": draft["body"], "drafted_by": draft["by"],
             "can_send": bool(config["ready"]), "not_ready_reason": config.get("reason"),
             "from": os.environ.get("BIDPILOT_MAIL_FROM") if config["ready"] else None,
             "composed": bool(version["page_json"]),
+            "link_path": ("/p/" + reserved["token"]) if reserved else None,
             # After the owner edits the message (a newer draft version), the
             # saved draft is the email message, not the agent's first draft.
             "owner_edited": bool(conn.execute(
