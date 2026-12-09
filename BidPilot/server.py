@@ -302,6 +302,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.owner_ok():
                     return self.forbidden("owner token required")
                 return self.send_html(submitted_briefs_page(self.conn))
+            if path.startswith("/api/reference/"):
+                # The client's private reference clip, for the owner only.
+                if not self.owner_ok():
+                    return self.forbidden("owner token required")
+                asset = self.conn.execute(
+                    "SELECT a.path, a.mime FROM reference_assets a JOIN inquiries i ON i.id=a.inquiry_id"
+                    " WHERE a.id=? AND i.deal_id IS NOT NULL", (path[len("/api/reference/"):],)).fetchone()
+                if not asset or not os.path.isfile(asset["path"]):
+                    return self.not_found()
+                return conversation._binary(self, asset["path"], asset["mime"])
             if path == "/api/state":
                 if not self.owner_ok():
                     return self.forbidden("owner token required")
@@ -1707,6 +1717,42 @@ def chat_brief_facts(conn, deal_id):
     return list(latest.values())
 
 
+def deal_references(conn, deal_id):
+    """Reference clips the client sent in the studio chat for this deal, with
+    the moments they marked and what they wrote alongside (read-only)."""
+    try:
+        inquiry = conn.execute("SELECT id FROM inquiries WHERE deal_id=?", (deal_id,)).fetchone()
+        if not inquiry:
+            return []
+        assets = {r["id"]: r for r in conn.execute(
+            "SELECT id, filename FROM reference_assets WHERE inquiry_id=? ORDER BY created_at",
+            (inquiry["id"],))}
+        turns = conn.execute(
+            "SELECT seq, body, refs_json FROM inquiry_turns WHERE inquiry_id=? AND sender='buyer'"
+            " AND refs_json!='[]' ORDER BY seq", (inquiry["id"],)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out, marked = [], set()
+    for turn in turns:
+        try:
+            refs = json.loads(turn["refs_json"])
+        except ValueError:
+            continue
+        for ref in refs if isinstance(refs, list) else []:
+            asset = assets.get(ref.get("asset_id")) if isinstance(ref, dict) else None
+            if not asset:
+                continue
+            marked.add(asset["id"])
+            out.append({"asset_id": asset["id"], "filename": asset["filename"],
+                        "start": ref.get("start"), "end": ref.get("end"),
+                        "note": (turn["body"] or "").strip()[:600], "seq": turn["seq"]})
+    for asset_id, asset in assets.items():
+        if asset_id not in marked:
+            out.append({"asset_id": asset_id, "filename": asset["filename"],
+                        "start": None, "end": None, "note": "", "seq": None})
+    return out
+
+
 def state(conn):
     panel = capacity_panel(conn)
     current_revision = panel["revision"]
@@ -1870,6 +1916,7 @@ def state(conn):
                        "missing_items": (needs_info or {}).get('missing_fields', []),
                        "is_sample": (deal["source_id"] or "").startswith("SAMPLE-"),
                       "brief_facts": chat_brief_facts(conn, deal["id"]),
+                      "references": deal_references(conn, deal["id"]),
                       "is_test": deal_logic.is_test_deal(deal["source"], deal["source_id"],
                                                          deal["raw_inquiry"]),
                       "versions": versions, "offers": offers,

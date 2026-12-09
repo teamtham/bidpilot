@@ -255,6 +255,31 @@ class HttpTests(unittest.TestCase):
                      "Incomplete brief", "Test data"):
             self.assertNotIn(gone, html)
 
+    def test_owner_sees_the_clients_reference_clip_and_marked_moment(self):
+        deal = self.import_inquiry("ref-clip")["deal_id"]
+        clip = Path(self.tmp) / "clip.video"
+        clip.write_bytes(b"0123456789abcdefghij")
+        with self.db() as conn, conn:
+            conn.execute("INSERT INTO inquiries(id,token_hash,deal_id,created_at) VALUES ('inq-ref','h-ref',?,0)", (deal,))
+            conn.execute("INSERT INTO reference_assets VALUES ('a-ref','inq-ref','cold-brew.mp4','video/mp4','x',?,0)", (str(clip),))
+            conn.execute("INSERT INTO reference_assets VALUES ('a-loose','inq-ref','other.mp4','video/mp4','y',?,0)", (str(clip),))
+            conn.execute("INSERT INTO inquiry_turns VALUES ('inq-ref',1,'buyer','Love how the words pop in here.',?,'r1','p1',0)",
+                         (json.dumps([{"asset_id": "a-ref", "start": 8, "end": 13}]),))
+            conn.execute("INSERT INTO inquiries(id,token_hash,created_at) VALUES ('inq-free','h-free',0)")
+            conn.execute("INSERT INTO reference_assets VALUES ('a-free','inq-free','free.mp4','video/mp4','z',?,0)", (str(clip),))
+        refs = self.deal_state(deal)["references"]
+        self.assertEqual(refs[0], {"asset_id": "a-ref", "filename": "cold-brew.mp4", "start": 8, "end": 13,
+                                   "note": "Love how the words pop in here.", "seq": 1})
+        self.assertEqual((refs[1]["asset_id"], refs[1]["start"]), ("a-loose", None))
+        self.assertEqual(self.get("/api/reference/a-ref"), (200, "0123456789abcdefghij"))
+        status, _ = self.get("/api/reference/a-ref", token=False)
+        self.assertEqual(status, 403)
+        status, _ = self.get("/api/reference/a-free")  # not tied to a deal yet
+        self.assertEqual(status, 404)
+        status, text = request(self.base, "GET", "/api/reference/a-ref", None,
+                               {"X-Owner-Token": self.owner, "Range": "bytes=4-7"})
+        self.assertEqual((status, text), (206, "4567"))
+
     def test_client_page_never_exposes_comparison_or_needs_info(self):
         f = self.flow("cmp-iso-1")
         status, html = request(self.base, "GET", f["url"], None, {})

@@ -50,6 +50,17 @@ h1,h2,h3,h4,p{margin:0}
 .head h1{font-size:26px;line-height:1.2;font-weight:600}
 .wants span{display:block;font-size:13px;color:var(--mute)}.wants b{display:block;font-size:22px;line-height:1.35}.wants q{display:block;margin-top:4px;font-size:13px;color:var(--mute)}
 .wants b{font-style:italic}
+.refwrap{margin-top:14px}.refwrap .col{margin:0}
+.refs{display:grid;gap:14px;padding-top:4px}
+.refclip{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;align-items:start}
+.refclip video{width:100%;aspect-ratio:16/9;background:#101614;border-radius:8px;display:block}
+.refmeta{display:grid;gap:6px;min-width:0}
+.refmeta .reflabel{font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--mute)}
+.refmeta .refname{font-size:14px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.refmeta .refat{display:inline-block;justify-self:start;font-size:13px;font-weight:600;background:var(--teal-soft);color:var(--teal);border-radius:4px;padding:3px 8px}
+.refmeta .link{justify-self:start}
+.refmeta .refnote{font-size:15px;line-height:1.45;color:var(--ink);font-style:italic}
+@media (max-width:760px){.refclip{grid-template-columns:1fr}}
 .ba{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.ba>i{align-self:center;font-style:normal;font-size:24px;color:var(--mute)}
 .ba-box{flex:1 1 240px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:12px 16px;display:flex;flex-direction:column;gap:6px}.ba-box>span{font-weight:600;font-size:12px}
 .ba-box.now{border:1.5px solid var(--teal);background:#f3faf8}
@@ -299,7 +310,7 @@ async function refreshState(auto){
  if(auto&&snap===SNAP)return;
  if(auto&&busyEditing())return;
  ST=st;SNAP=snap;build();render()}
-function busyEditing(){var a=document.activeElement;if(a&&a.matches&&a.matches('textarea,input,select'))return true;return !!(S.confirm||S.prev||S.notes)}
+function busyEditing(){if([].some.call(document.querySelectorAll('video'),function(v){return !v.paused}))return true;var a=document.activeElement;if(a&&a.matches&&a.matches('textarea,input,select'))return true;return !!(S.confirm||S.prev||S.notes)}
 function schedulePolling(){clearInterval(pollTimer);if(liveUpdates&&!document.hidden)pollTimer=setInterval(function(){refreshState(true)},4000)}
 document.addEventListener('visibilitychange',function(){schedulePolling();if(!document.hidden)refreshState(true)});
 
@@ -653,7 +664,26 @@ function beforeAfter(d,ch){
  return '<section class="panel wants"><span>'+esc(d.client)+(d.said?' said':' asked for a change')+'</span>'+(d.said?'<b>“'+esc(d.said)+'”</b>':'')
  +'<div class="ba"><div class="ba-box"><span>Before</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.old))+'</strong></div>'}).join('')+'</div><i aria-hidden="true">→</i>'
  +'<div class="ba-box now"><span>After</span>'+ch.map(function(f){return '<div class="ba-row"><strong>'+esc(reqText(f.field,f.new))+'</strong><em>'+esc(reqTag(f))+'</em></div>'}).join('')+'</div></div></section>'}
+function clock(t){t=Math.max(0,Math.round(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+function refClips(d){
+ var list=(d.raw.references||[]).slice(0,3);if(!list.length)return '';
+ var f=list[0],sum=list.length>1?list.length+' reference clips':'Reference clip'+(f.start!=null?' · marked '+clock(f.start)+(f.end!=null&&f.end>f.start?'–'+clock(f.end):''):'');
+ return '<div class="refwrap">'+coll('ref'+d.id,esc(sum),refBody(list))+'</div>'}
+function refBody(list){
+ var many=list.length>1;
+ return '<div class="refs">'+list.map(function(r){
+  var has=r.start!=null,at=has?(r.end!=null&&r.end>r.start?clock(r.start)+'–'+clock(r.end):'from '+clock(r.start)):'';
+  var src='/api/reference/'+encodeURIComponent(r.asset_id)+(has?'#t='+r.start+(r.end!=null&&r.end>r.start?','+r.end:''):'');
+  return '<div class="refclip"><video controls playsinline preload="metadata" src="'+esc(src)+'" aria-label="'+esc('Reference clip '+r.filename)+'"></video>'
+  +'<div class="refmeta"><span class="refname">'+esc(r.filename)+'</span>'
+  +(has?(many?'<span class="refat">Marked '+esc(at)+'</span>':''):'<span class="note">No moment marked</span>')
+  +(r.note?'<span class="refnote">“'+esc(r.note)+'”</span>':'')
+  +(has?'<button class="link" data-act="refplay" data-src="'+esc(r.asset_id)+'" data-t="'+r.start+'">Play the marked moment</button>':'')+'</div></div>'}).join('')+'</div>'}
 function wantsCard(d){
+ var h=wantsCore(d),r=refClips(d);if(!r)return h;
+ if(!h)return '<section class="panel wants"><span>'+esc(d.client)+' sent a reference</span>'+r+'</section>';
+ return h.replace(/<\/section>$/,r+'</section>')}
+function wantsCore(d){
  if(d.pick){var f=d.first;
   return '<section class="panel wants"><span>'+esc(d.client)+(d.phase==='booked'?' booked':' picked')+'</span><b>“'+esc(d.pick.desc+' for '+money(d.pick.price))+'”</b>'
   +(f&&(f.videos!==d.ask.videos||f.by!==d.ask.by||f.price!==d.pick.price)?'<q>First asked for '+esc(f.text)+(f.price!=null?', budget about '+money(f.price):'')+'.</q>':'')+'</section>'}
@@ -939,6 +969,7 @@ document.addEventListener('click',async function(e){
   case 'askRelease':S.confirm={deal:b.dataset.id,kind:'release'};render();break;
   case 'doRelease':S.busy=true;r=await api('/api/calendar/release',{deal_id:b.dataset.id});S.busy=false;S.confirm=null;await refreshState(false);say(r.ok?'Removed from your calendar and your deals. The hours are free again.'+rerunNote(r):(r.message||'Not removed.'));break;
   case 'cancel':S.confirm=null;render();break;
+  case 'refplay':v=b.closest('.refclip').querySelector('video');if(v){v.currentTime=+b.dataset.t||0;v.play().catch(function(){})}break;
   case 'doApprove':
    if(d.phase==='info'){S.busy=true;r=await api('/api/send-question',{deal_id:d.id,question:draftText(d)});S.busy=false;S.confirm=null;delete S.drafts[d.id];await refreshState(false);say(r.ok?'Question sent to '+d.client+'. It will return to your queue when they reply.':(r.message||'The question was not sent.'));break}
    doApprove(d);break;
