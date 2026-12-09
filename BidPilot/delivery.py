@@ -163,6 +163,18 @@ def queue(conn, version, token, review_digest, chosen, subject=None, body=None):
                   None if config['ready'] else config['reason'], db.now()))
 
 
+def _tls_context():
+    """Verified TLS. python.org's macOS Python ships without a trusted
+    certificate list, so prefer certifi's when it is installed."""
+    if os.environ.get('SSL_CERT_FILE') or os.environ.get('SSL_CERT_DIR'):
+        return ssl.create_default_context()
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 def deliver_once(conn, version_id, retry=False, transport=None):
     conn.execute('BEGIN IMMEDIATE')
     try:
@@ -203,11 +215,12 @@ def deliver_once(conn, version_id, retry=False, transport=None):
             transport(message)
         else:
             security = os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls')
-            cls = smtplib.SMTP_SSL if security == 'ssl' else smtplib.SMTP
-            smtp = cls(os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587')), timeout=30)
+            host, port = os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
+            smtp = (smtplib.SMTP_SSL(host, port, timeout=30) if security == 'ssl'
+                    else smtplib.SMTP(host, port, timeout=30))
             try:
                 if security == 'starttls':
-                    smtp.starttls(context=ssl.create_default_context())
+                    smtp.starttls(context=_tls_context())
                 smtp.login(os.environ['BIDPILOT_SMTP_USER'], os.environ['BIDPILOT_SMTP_PASSWORD'])
                 if smtp.send_message(message):
                     raise smtplib.SMTPRecipientsRefused({row['recipient']: 'refused'})
