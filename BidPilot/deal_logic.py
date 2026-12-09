@@ -95,7 +95,7 @@ def refusal(reasons):
 PHASE_LABELS = {
     "new": "New inquiry", "needs_info": "Needs info", "needs_estimate": "Needs your estimate",
     "needs_fresh_estimate": "Needs a fresh estimate", "ready_for_review": "Ready for review",
-    "counter_ready": "Counter ready", "draft_blocked": "Draft blocked", "sent": "Waiting on client",
+    "counter_ready": "Needs a counter", "draft_blocked": "Draft blocked", "sent": "Waiting on client",
     "client_picked": "Client picked an option", "change_requested": "Change requested",
     "booked": "Booked", "rejected": "Rejected", "closed": "Closed", "no_fit": "Doesn’t fit",
 }

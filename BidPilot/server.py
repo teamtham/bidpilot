@@ -2414,7 +2414,7 @@ function dealStage(d) {
   if (v.status === 'blocked') return ['Draft blocked', 'bad'];
   if (v.status === 'rejected') return ['Rejected', 'mute'];
   if (v.status === 'superseded') return ['Replaced', 'mute'];
-  if (v.verdict === 'counter') return ['Counter ready', 'rev'];
+  if (v.verdict === 'counter') return ['Needs a counter', 'rev'];
   if (v.verdict === 'clarify') return ['Needs your estimate', 'rev'];
   return ['Ready for review', 'rev'];
 }

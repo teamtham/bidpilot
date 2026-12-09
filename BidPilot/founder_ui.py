@@ -175,6 +175,7 @@ h4.more{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercas
 .seg1{background:var(--j1)}.seg2{background:var(--j2)}.seg3{background:var(--j3)}
 .segb{background:repeating-linear-gradient(45deg,var(--soft) 0 5px,var(--line) 5px 10px);border:1px dashed var(--mute)}
 .danger-link{color:var(--red);font-size:12px}
+.needtag{font-size:14px;font-weight:700;border-radius:999px;padding:6px 14px;background:var(--red-soft);color:var(--red);white-space:nowrap}
 .segpend{background:#f3faf8;border:1.5px dashed var(--teal);color:var(--teal)}.legend .segpend{border-width:1px}
 .segp{background:var(--teal);opacity:.92;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.25) 0 4px,transparent 4px 8px)}
 .wk.hi .stack{box-shadow:0 0 0 3px var(--amber-soft),0 0 0 4px var(--amber)}
@@ -369,7 +370,7 @@ function freeBefore(by){var t=0;weeksUpTo(by).forEach(function(w){t+=liveFree(w)
 
 /* ---------- status ---------- */
 function stat(d){switch(d.phase){
- case 'counter':return d.stale?['Needs fresh estimate','warn']:['Counter ready','warn'];
+ case 'counter':return d.stale?['Needs fresh estimate','warn']:['Needs a counter','bad'];
  case 'review':return d.stale?['Needs fresh estimate','warn']:(d.v&&d.v.outbound_status==='blocked'?['Draft blocked','bad']:['Ready for review','info']);
  case 'estimate':return ['Needs your estimate','est'];case 'nofit':return ['Doesn’t fit','bad'];
  case 'sent':return d.v&&d.v.accepted_at?['Client picked an option','picked']:['Waiting on client',''];
@@ -597,7 +598,7 @@ function estimateForm(d){
   if(off.graphics==='custom_animation'){q.anim=off.deliverables||1;q.edit=off.deliverables||0;q.cap=off.caption_versions||0}else{q.promo=off.deliverables||1;q.cap=off.caption_versions||0}S.qty[d.id]=q}
  var rows=rates.map(function(r){return '<tr><th scope="row" style="color:var(--ink)">'+esc(r.name)+'<div class="note" style="font-weight:400">'+esc(r.unit)+'</div></th><td class="n">'+n1(r.hours)+' h</td><td class="n">'+money(r.price_sgd)+'</td><td class="n"><input class="qty" id="q-'+r.id+'" type="number" min="0" step="1" value="'+(q[r.id]||0)+'" aria-label="Quantity of '+esc(r.name)+'"></td></tr>'}).join('');
  return step(1,'Fill in the quantities','<p class="note">A starting point from your price list. Change the quantities to match the job.</p><div class="tw"><table><thead><tr><th>Item</th><th class="n">Hours each</th><th class="n">Price each</th><th class="n">Quantity</th></tr></thead><tbody>'+rows+'</tbody></table></div><p id="esttotals">'+totalsHtml(readTotals(d))+'</p>','<button class="link" data-act="rates">Edit your price list</button>')
- +step(2,'Run the estimate','<p class="note">The engine checks your calendar and sets your minimum. Then this deal moves to Ready for review or Counter ready.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="runEst"'+(S.busy?' disabled':'')+'>Run estimate</button></div>')}
+ +step(2,'Run the estimate','<p class="note">The engine checks your calendar and sets your minimum. Then this deal moves to Ready for review or Needs a counter.</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="runEst"'+(S.busy?' disabled':'')+'>Run estimate</button></div>')}
 function readTotals(d){var h=0,p=0,q=S.qty[d.id]||{};(ST.price_list||[]).forEach(function(r){var el=document.getElementById('q-'+r.id),n=el?(parseFloat(el.value)||0):(q[r.id]||0);h+=n*r.hours;p+=n*r.price_sgd});return {h:h,p:p}}
 function totalsHtml(t){return 'Total: <b>'+n1(t.h)+' h</b> and <b>'+money(t.p)+'</b>'}
 
@@ -694,7 +695,7 @@ function workRow(d){
  var s=list[(S.sim[d.id]||0)%list.length];
  return '<div class="sim"><div class="thumb" aria-hidden="true">Reel</div><b>'+esc(s.title)+'</b>'+(list.length>1?'<button class="btn sm" data-act="sim">Change</button>':'')+'</div>'}
 function counterView(d){
- var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div></div>';
+ var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div>'+(d.phase==='counter'?'<span class="needtag">Needs a counter</span>':'')+'</div>';
  h+=wantsCard(d);
  if(d.stale)h+=staleBlock(d);
  if(d.est&&d.ask)h+=gaps(d);
