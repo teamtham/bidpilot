@@ -1055,7 +1055,6 @@ def presenter_clip_path():
     return path if path.is_file() else None
 
 
-_ORDINALS = {2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth'}
 
 
 def presenter_change_text(conn, version):
@@ -1063,18 +1062,16 @@ def presenter_change_text(conn, version):
     custom = (os.environ.get('BIDPILOT_PRESENTER_CHANGE') or '').strip()
     if custom:
         return custom[:1000]
+    # Demo default: from the 2-video brief, 8 videos by the same date overruns the
+    # calendar but fits a week later, and S$3,800 is under the minimum, so the
+    # engine answers with all four options (keep date / budget / all / phased).
     try:
-        base = change_chat.state(conn, version)['base']
-        count = int(base.get('count') or 0)
-        budget = float(base.get('budget') or 0)
+        count = int(change_chat.state(conn, version)['base'].get('count') or 0)
     except (KeyError, TypeError, ValueError):
-        count, budget = 0, 0
-    nth = _ORDINALS.get(count + 1)
-    text = ('Could you add a ' + nth + ' video' if nth else 'Could you add one more video') + ', with captions on all of them?'
-    if budget > 0:
-        stretch = int(math.ceil(budget * 1.1 / 100.0) * 100)
-        return text + ' Same deadline, and we can go up to S$' + format(stretch, ',') + '.'
-    return text + ' Same deadline please.'
+        count = 0
+    total = max(count, 2) + 6
+    return ('Can you add 6 more videos, so ' + str(total) + ' in total? Same date, max budget S$'
+            + format(int(round(total * 475, -2)), ',') + ', no captions.')
 
 
 def with_presenter_shortcut(conn, version, page):

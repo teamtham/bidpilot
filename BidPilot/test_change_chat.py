@@ -53,11 +53,11 @@ class ChangeChatTests(unittest.TestCase):
     def test_presenter_shortcut_only_for_the_owner(self):
         f = self.flow("cc-presenter")
         _, client = self.get(f["url"], token=False)
-        self.assertNotIn("with captions on all of them", client)
+        self.assertNotIn("more videos, so", client)
         self.assertNotIn("ctrlKey", client)
         _, owner = self.get(f["url"], token=True)
         self.assertIn("ctrlKey", owner)
-        self.assertIn("with captions on all of them", owner)
+        self.assertIn("Can you add 6 more videos, so 9 in total? Same date, max budget S$4,300, no captions.", owner)
         with patch.dict(os.environ, {"BIDPILOT_PRESENTER_CHANGE": "Could we add a third video? </script> S$2,500 is fine."}):
             _, custom = self.get(f["url"], token=True)
         self.assertIn("S$2,500 is fine", custom)
