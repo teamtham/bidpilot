@@ -4,6 +4,7 @@ Publication is atomic with the outbox. SMTP acceptance is not inbox delivery.
 An interrupted SMTP attempt requires operator reconciliation, not blind retry.
 """
 import hashlib
+import base64
 import secrets
 import ipaddress
 import json
@@ -11,6 +12,9 @@ import os
 import re
 import smtplib
 import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
 from email.message import EmailMessage
 from urllib.parse import urlsplit
 
@@ -79,14 +83,20 @@ def configuration():
         invalid = True
     if invalid:
         return {'ready': False, 'reason': 'Public HTTPS proposal URL is not configured'}
-    required = ('BIDPILOT_SMTP_HOST', 'BIDPILOT_MAIL_FROM', 'BIDPILOT_SMTP_USER', 'BIDPILOT_SMTP_PASSWORD')
+    transport = os.environ.get('BIDPILOT_MAIL_TRANSPORT', 'smtp')
+    if transport not in ('smtp', 'gmail_api'):
+        return {'ready': False, 'public_url': base, 'reason': 'Email transport is invalid'}
+    gmail = transport == 'gmail_api'
+    required = (('BIDPILOT_MAIL_FROM', 'BIDPILOT_GMAIL_CLIENT_ID', 'BIDPILOT_GMAIL_CLIENT_SECRET', 'BIDPILOT_GMAIL_REFRESH_TOKEN') if gmail else
+                ('BIDPILOT_SMTP_HOST', 'BIDPILOT_MAIL_FROM', 'BIDPILOT_SMTP_USER', 'BIDPILOT_SMTP_PASSWORD'))
     if any(not os.environ.get(k) for k in required):
-        return {'ready': False, 'public_url': base, 'reason': 'SMTP sender or credentials are missing'}
+        return {'ready': False, 'public_url': base, 'reason': 'Email sender or credentials are missing'}
     try:
         validate_email(os.environ['BIDPILOT_MAIL_FROM'])
-        port = int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
-        if not 1 <= port <= 65535 or os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls') not in ('starttls', 'ssl'):
-            raise ValueError()
+        if not gmail:
+            port = int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
+            if not 1 <= port <= 65535 or os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls') not in ('starttls', 'ssl'):
+                raise ValueError()
     except ValueError:
         return {'ready': False, 'public_url': base, 'reason': 'SMTP configuration is invalid'}
     return {'ready': True, 'public_url': base}
@@ -242,6 +252,36 @@ def _tls_context():
         return ssl.create_default_context()
 
 
+class MailRejected(Exception):
+    """A request was rejected before a message could have been accepted."""
+
+
+def _gmail_send(message):
+    # Token refresh happens before message submission; failures here cannot send mail.
+    form = urllib.parse.urlencode({'client_id': os.environ['BIDPILOT_GMAIL_CLIENT_ID'],
+        'client_secret': os.environ['BIDPILOT_GMAIL_CLIENT_SECRET'],
+        'refresh_token': os.environ['BIDPILOT_GMAIL_REFRESH_TOKEN'],
+        'grant_type': 'refresh_token'}).encode()
+    try:
+        req = urllib.request.Request('https://oauth2.googleapis.com/token', data=form, method='POST')
+        with urllib.request.urlopen(req, timeout=15, context=_tls_context()) as response:
+            token = json.load(response)['access_token']
+    except Exception as exc:
+        raise MailRejected('Gmail authorization failed; reconnect the account') from exc
+    payload = json.dumps({'raw': base64.urlsafe_b64encode(message.as_bytes()).decode('ascii')}).encode()
+    req = urllib.request.Request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        data=payload, headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=30, context=_tls_context()) as response:
+            result = json.load(response)
+            if not result.get('id'):
+                raise ValueError('Gmail returned no message ID')
+    except urllib.error.HTTPError as exc:
+        if 400 <= exc.code < 500 and exc.code not in (408, 429):
+            raise MailRejected('Gmail rejected this email; check account authorization') from exc
+        raise
+
+
 def deliver_once(conn, version_id, retry=False, transport=None):
     conn.execute('BEGIN IMMEDIATE')
     try:
@@ -280,6 +320,8 @@ def deliver_once(conn, version_id, retry=False, transport=None):
     try:
         if transport:
             transport(message)
+        elif os.environ.get('BIDPILOT_MAIL_TRANSPORT', 'smtp') == 'gmail_api':
+            _gmail_send(message)
         else:
             security = os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls')
             host, port = os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
@@ -301,10 +343,12 @@ def deliver_once(conn, version_id, retry=False, transport=None):
                         smtp.close()
                     except Exception:
                         pass
+    except MailRejected as exc:
+        status, error = 'failed', str(exc)
     except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused):
         status, error = 'failed', 'SMTP rejected this delivery; retry is available'
     except Exception:
-        status, error = 'unknown', 'SMTP outcome unknown; reconcile with provider before retrying'
+        status, error = 'unknown', 'Email outcome unknown; check Gmail Sent before retrying'
     with conn:
         conn.execute('UPDATE proposal_outbox SET status=?,error=?,accepted_at=? WHERE version_id=?',
                      (status, error, db.now() if status == 'accepted' else None, version_id))
@@ -320,3 +364,4 @@ def dispatch_post(handler, path):
 
 
 MCP = {}
+
