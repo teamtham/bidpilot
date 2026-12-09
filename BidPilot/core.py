@@ -1153,7 +1153,8 @@ def save_draft(conn, version_id, body, commit=True):
 # ---- release boundary -----------------------------------------------------
 
 def approve(conn, version_id, selected_option_id=None, actor="alex",
-            offered_option_ids=None, reviewed_digest=None, send_email=False):
+            offered_option_ids=None, reviewed_digest=None, send_email=False,
+            email_subject=None, email_body=None):
     """Validate and release under a write transaction.
 
     A BEGIN IMMEDIATE write lock is acquired BEFORE rereading the latest
@@ -1188,7 +1189,10 @@ def approve(conn, version_id, selected_option_id=None, actor="alex",
             target = delivery.recipient(conn, deal['id'])
             if not target or not target['confirmed']:
                 reasons.append('waiting_for_buyer_email')
-            if not conn.execute('SELECT 1 FROM proposal_compositions WHERE version_id=?', (version_id,)).fetchone() or not version['page_json']:
+            # A page written by QwenWork rides along on owner draft edits
+            # (save_draft copies page_json); with no page the owner's own
+            # email text is enough.
+            if not version['page_json'] and not (isinstance(email_body, str) and email_body.strip()):
                 reasons.append('composition_pending')
             try:
                 release_review, release_options = delivery.review(conn, version, offered_option_ids)
@@ -1196,6 +1200,10 @@ def approve(conn, version_id, selected_option_id=None, actor="alex",
                     reasons.append('review_mismatch')
             except ValueError:
                 reasons.append('invalid_offered_options')
+            try:
+                email_subject, email_body = delivery.owner_text(email_subject, email_body)
+            except ValueError:
+                reasons.append('invalid_email_text')
         latest = conn.execute(
             "SELECT id, version_no FROM proposal_versions WHERE deal_id=?"
             " ORDER BY version_no DESC LIMIT 1", (deal["id"],)).fetchone()
@@ -1316,7 +1324,8 @@ def approve(conn, version_id, selected_option_id=None, actor="alex",
         conn.execute("UPDATE proposal_versions SET client_url_private=? WHERE id=?",
                      (f"/p/{token}", version_id))
         if send_email:
-            delivery.queue(conn, version, token, release_review, release_options)
+            delivery.queue(conn, version, token, release_review, release_options,
+                           email_subject, email_body)
         conn.commit()
     except (sqlite3.Error, ValueError, TypeError, KeyError):
         conn.rollback()

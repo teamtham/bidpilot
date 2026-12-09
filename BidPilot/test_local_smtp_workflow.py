@@ -60,6 +60,8 @@ class TLSCatcher(socketserver.ThreadingTCPServer):
 
 
 class LocalSMTPWorkflow(workflow_helpers.ProposalDeliveryTests):
+    test_agent_drafted_email_owner_edits_and_link = None
+    test_outbound_check_reads_the_agent_email = None
     test_clip_only_late_corrected_email_single_release_and_link = None
     test_configured_buyer_origin_is_separate_from_founder = None
     test_counter_composition_and_stale_selection = None

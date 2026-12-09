@@ -49,6 +49,10 @@ _MESSAGES = {
     "acceptance_option_missing": "The option the client picked can't be found. Re-run the estimate and send a new proposal.",
     "scope_revision_changed": "The brief changed after this estimate. Re-run the estimate.",
     "buyer_reply_pending": "The client's latest chat message hasn't been answered yet. Wait for that reply first.",
+    "waiting_for_buyer_email": "The client hasn't confirmed an email address yet. Send the page without email and share the link yourself.",
+    "composition_pending": "The proposal page is still being written. Try again in a minute.",
+    "review_mismatch": "Something changed while you were reviewing. Refresh and check the email again.",
+    "invalid_email_text": "The email needs a one-line subject and a message.",
 }
 
 _STATUS_WORDS = {

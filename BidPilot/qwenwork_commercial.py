@@ -128,8 +128,12 @@ def prompt(c, row, client=None):
                       '. Each item is {"title":"...","description":"...","asset_id":"..."}; the studio renders the clip media itself.'
                       if allowed else 'page.portfolio must be [].')
     return ((root / 'bidpilot-negotiator/SKILL.md').read_text() +
-            '\nReturn only JSON {"page":{"headline":"...","introduction":"...","sections":[{"title":"...","body":"..."}],"portfolio":[]}}. '
+            '\nReturn only JSON {"page":{"headline":"...","introduction":"...","sections":[{"title":"...","body":"..."}],"portfolio":[],'
+            '"email":{"subject":"...","body":"..."}}}. '
             + portfolio_rule +
+            ' page.email is the short covering email Alex sends with the page link: subject under 80 characters naming the client\'s project; '
+            'body 2 to 4 friendly sentences in Alex Tan Productions\' voice that thank the client by name, say the proposal is ready to review and '
+            'invite them to pick an option or ask for changes on the page, signed "Alex". No link (BidPilot adds it), no prices, dates or other numbers.' +
             ' Use number-free client-safe prose; engine option cards supply commercial terms. Do not promise booking. No tools.\n' + db.j(material))
 
 

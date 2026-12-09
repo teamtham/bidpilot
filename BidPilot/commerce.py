@@ -56,9 +56,19 @@ def _latest_order(conn, deal_id, version_id=None):
 
 
 def _page(value):
-    if not isinstance(value, dict) or set(value) - {'headline', 'introduction', 'sections', 'portfolio'}:
+    if not isinstance(value, dict) or set(value) - {'headline', 'introduction', 'sections', 'portfolio', 'email'}:
         raise ValueError('invalid_page')
     result = {}
+    if 'email' in value:
+        # The agent's draft of the covering email; the owner reviews it and
+        # BidPilot sends it (with the page link) only on Approve and send.
+        mail = value['email']
+        if (not isinstance(mail, dict) or set(mail) != {'subject', 'body'}
+                or not isinstance(mail['subject'], str) or not 1 <= len(mail['subject'].strip()) <= 150
+                or '\n' in mail['subject'] or '\r' in mail['subject']
+                or not isinstance(mail['body'], str) or not 1 <= len(mail['body'].strip()) <= 2000):
+            raise ValueError('invalid_page')
+        result['email'] = {'subject': mail['subject'].strip(), 'body': mail['body'].strip()}
     for key in ('headline', 'introduction'):
         v = value.get(key, '')
         if not isinstance(v, str) or len(v) > 4000:
@@ -82,7 +92,9 @@ def page_text(version):
     if not raw:
         return ''
     page = _page(json.loads(raw))
-    return '\n'.join([page['headline'], page['introduction']] + [v for k in ('sections', 'portfolio') for item in page[k] for field, v in item.items() if field != 'asset_id'])
+    mail = page.get('email') or {}
+    return '\n'.join([page['headline'], page['introduction']] + [v for k in ('sections', 'portfolio') for item in page[k] for field, v in item.items() if field != 'asset_id']
+                     + [mail[k] for k in ('subject', 'body') if k in mail])
 
 
 def save_page(conn, version_id, page):

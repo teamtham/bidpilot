@@ -492,7 +492,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/api/approve', '/api/approve-and-send'):
             res = core.approve(self.conn, data["version_id"], data.get("option_id"),
                                offered_option_ids=data.get("option_ids"),
-                               reviewed_digest=data.get('reviewed_digest'), send_email=path == '/api/approve-and-send')
+                               reviewed_digest=data.get('reviewed_digest'), send_email=path == '/api/approve-and-send',
+                               email_subject=data.get('email_subject'), email_body=data.get('email_body'))
             if res['ok'] and path == '/api/approve-and-send':
                 import delivery
                 result = delivery.deliver_once(self.conn, data['version_id'])
@@ -1753,6 +1754,36 @@ def deal_references(conn, deal_id):
     return out
 
 
+def deal_email(conn, deal_id):
+    """The proposal email for the deal's latest version: who it goes to, the
+    draft the owner reviews, whether sending is set up, and what was sent."""
+    import delivery
+    try:
+        target = delivery.recipient(conn, deal_id)
+    except sqlite3.OperationalError:
+        return None
+    version = conn.execute("SELECT * FROM proposal_versions WHERE deal_id=? ORDER BY version_no DESC LIMIT 1",
+                           (deal_id,)).fetchone()
+    if not version:
+        return None
+    config = delivery.configuration()
+    sent = conn.execute("SELECT o.recipient,o.subject,o.body,o.status,o.error,o.accepted_at,o.version_id"
+                        " FROM proposal_outbox o JOIN proposal_versions v ON v.id=o.version_id"
+                        " WHERE v.deal_id=? ORDER BY o.created_at DESC LIMIT 1", (deal_id,)).fetchone()
+    draft = delivery.draft(conn, version)
+    return {"to": target["email"] if target and target["confirmed"] else None,
+            "subject": draft["subject"], "body": draft["body"], "drafted_by": draft["by"],
+            "can_send": bool(config["ready"]), "not_ready_reason": config.get("reason"),
+            "from": os.environ.get("BIDPILOT_MAIL_FROM") if config["ready"] else None,
+            "composed": bool(version["page_json"]),
+            # After the owner edits the message (a newer draft version), the
+            # saved draft is the email message, not the agent's first draft.
+            "owner_edited": bool(conn.execute(
+                "SELECT 1 FROM proposal_versions v JOIN proposal_compositions c ON c.version_id=v.id"
+                " WHERE v.deal_id=? AND v.version_no<?", (deal_id, version["version_no"])).fetchone()),
+            "sent": dict(sent) if sent else None}
+
+
 def state(conn):
     panel = capacity_panel(conn)
     current_revision = panel["revision"]
@@ -1917,6 +1948,7 @@ def state(conn):
                        "is_sample": (deal["source_id"] or "").startswith("SAMPLE-"),
                       "brief_facts": chat_brief_facts(conn, deal["id"]),
                       "references": deal_references(conn, deal["id"]),
+                      "email": deal_email(conn, deal["id"]),
                       "is_test": deal_logic.is_test_deal(deal["source"], deal["source_id"],
                                                          deal["raw_inquiry"]),
                       "versions": versions, "offers": offers,

@@ -60,7 +60,8 @@ def save_recipient(conn, inquiry, email, confirmed, seq):
 
 
 def configuration():
-    base = os.environ.get('BIDPILOT_PUBLIC_URL', '').rstrip('/')
+    # The hosted server's own https address (Railway sets it) is the default.
+    base = (os.environ.get('BIDPILOT_PUBLIC_URL') or os.environ.get('BIDPILOT_PUBLIC_ORIGIN', '')).rstrip('/')
     try:
         parts = urlsplit(base)
         host = parts.hostname or ''
@@ -119,15 +120,43 @@ def state(conn, version):
             'email_delivery': dict(row) if row else None, 'mail_configuration': configuration()}
 
 
-def queue(conn, version, token, review_digest, chosen):
+LINK_LINE = '\n\nYour private proposal:\n'
+
+
+def draft(conn, version):
+    """The covering email for this version: the agent's draft when it wrote
+    one, else a plain note from the page headline and introduction."""
+    try:
+        page = json.loads(version['page_json']) if version['page_json'] else {}
+    except ValueError:
+        page = {}
+    mail = page.get('email') if isinstance(page.get('email'), dict) else None
+    if mail and mail.get('subject') and mail.get('body'):
+        return {'subject': mail['subject'], 'body': mail['body'], 'by': 'qwenwork'}
+    counter = conn.execute("SELECT 1 FROM proposal_versions WHERE deal_id=? AND id<>? AND status IN ('published','superseded','confirmed')", (version['deal_id'], version['id'])).fetchone()
+    subject = 'Alex Tan Productions: ' + ('your revised proposal' if counter else 'your proposal')
+    body = '\n\n'.join(x for x in (page.get('headline', ''), page.get('introduction', '')) if x)
+    return {'subject': subject, 'body': body, 'by': 'bidpilot'}
+
+
+def owner_text(subject, body):
+    """Validate the owner's edits to the email before it is queued."""
+    if subject is not None and (not isinstance(subject, str) or not 1 <= len(subject.strip()) <= 150
+                                or '\n' in subject or '\r' in subject):
+        raise ValueError('invalid_email_text')
+    if body is not None and (not isinstance(body, str) or not 1 <= len(body.strip()) <= 4000):
+        raise ValueError('invalid_email_text')
+    return (subject.strip() if subject else None), (body.strip() if body else None)
+
+
+def queue(conn, version, token, review_digest, chosen, subject=None, body=None):
     config = configuration()
     target = recipient(conn, version['deal_id'])
     base = config.get('public_url', '')
     url = base + '/p/' + token if base else '/p/' + token
-    page = json.loads(version['page_json'])
-    counter = conn.execute("SELECT 1 FROM proposal_versions WHERE deal_id=? AND id<>? AND status IN ('published','superseded','confirmed')", (version['deal_id'], version['id'])).fetchone()
-    subject = 'Alex Tan Productions: ' + ('your revised proposal' if counter else 'your proposal')
-    body = page['headline'] + '\n\n' + page['introduction'] + '\n\nReview your private proposal:\n' + url
+    drafted = draft(conn, version)
+    subject = subject or drafted['subject']
+    body = (body or drafted['body']) + LINK_LINE + url
     conn.execute('INSERT INTO proposal_outbox(version_id,recipient,review_digest,option_ids_json,url,subject,body,message_id,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                  (version['id'], target['email'], review_digest, db.j(chosen), url, subject, body,
                   '<proposal-' + version['id'] + '@bidpilot>', 'queued' if config['ready'] else 'failed',

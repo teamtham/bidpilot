@@ -50,6 +50,15 @@ h1,h2,h3,h4,p{margin:0}
 .head h1{font-size:26px;line-height:1.2;font-weight:600}
 .wants span{display:block;font-size:13px;color:var(--mute)}.wants b{display:block;font-size:22px;line-height:1.35}.wants q{display:block;margin-top:4px;font-size:13px;color:var(--mute)}
 .wants b{font-style:italic}
+.mail{margin-top:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 14px;display:grid;gap:8px}
+.mail-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.mail-h b{font-size:14px}.mail-h span{font-size:12px;color:var(--mute)}
+.mail label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mute)}
+.mail input{font:inherit;font-size:14px;font-weight:600;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--card)}
+.mail textarea{min-height:150px;font-size:14px;font-weight:400;color:var(--ink)}
+.mail .mlink{font-size:13px;color:var(--mute)}.mail .mlink code{font-size:12px;background:var(--soft);padding:2px 6px;border-radius:4px}
+.qw{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:2px 6px;background:#efe9fb;color:#5b3fa6;margin-left:6px}
+.mailnote{margin-top:12px;font-size:13px;color:var(--mute);background:var(--soft);border-radius:8px;padding:10px 12px}
+.mailsent{font-size:13px}.mailsent.bad{color:var(--red)}
 .refwrap{margin-top:14px}.refwrap .col{margin:0}
 .refs{display:grid;gap:14px;padding-top:4px}
 .refclip{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;align-items:start}
@@ -293,7 +302,7 @@ var FIELD={'offer.budget_sgd':'Budget','budget_sgd':'Budget','offer.deadline':'D
 var IC={"grid":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>","tag":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"1.2\"/></svg>","doc":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4M9 12h6M9 16h6\"/></svg>","chat":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 5h16v11H9l-5 4z\"/></svg>","tool":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z\"/></svg>","list":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01\"/></svg>"};
 
 var ST=null,SNAP='';
-var S={tab:'deals',sub:null,deal:null,rail:false,notes:false,prev:null,hi:null,confirm:null,toast:'',open:{brief:true},win:0,pf:'all',sim:{},tick:{},drafts:{},check:{},qty:{},busy:false,more:{}};
+var S={tab:'deals',sub:null,deal:null,rail:false,notes:false,prev:null,hi:null,confirm:null,toast:'',open:{brief:true},win:0,pf:'all',sim:{},tick:{},drafts:{},check:{},qty:{},busy:false,more:{},mail:{}};
 
 /* ---------- server ---------- */
 async function api(path,data){
@@ -501,11 +510,13 @@ function checks(d){
  if(counter){h='';if(c&&!passed){if(!c.safe.ok)h+=row(c.safe,'Safe to send','');if(!c.price.ok)h+=row(c.price,'Price matches the estimate','');if(!c.safe.ok&&cleanDraft(d))h+='<div class="row" style="margin-top:0"><button class="btn" data-act="clean">Use the clean draft</button></div>'}}
  if(S.confirm&&S.confirm.deal===d.id){
   var n=d.phase==='info'?0:ticked(d).length;
-  h+='<div class="confirm"><b>'+(S.confirm.kind==='approve'?(d.phase==='info'?'Send this question to '+esc(d.client)+'?':'Checks passed. Send '+n+' option'+(n===1?'':'s')+' to '+esc(d.client)+'?'):'Reject this deal?')+'</b><p class="note" style="margin:4px 0 8px">'+(S.confirm.kind==='approve'?(d.phase==='info'?'The client gets your question. Nothing else goes out.':'This creates the client’s private proposal page. Only the ticked options are shown to them.'):'Nothing is sent to the client. The deal moves to Closed and keeps its history.')+'</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="'+(S.confirm.kind==='approve'?'doApprove':'doReject')+'"'+(S.busy?' disabled':'')+'>'+(S.confirm.kind==='approve'?'Yes, send':'Yes, reject')+'</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
+  h+='<div class="confirm"><b>'+(S.confirm.kind==='approve'?(d.phase==='info'?'Send this question to '+esc(d.client)+'?':'Checks passed. '+(canEmail(d)?'Email ':'Send ')+n+' option'+(n===1?'':'s')+' to '+esc(d.client)+'?'):'Reject this deal?')+'</b><p class="note" style="margin:4px 0 8px">'+(S.confirm.kind==='approve'?(d.phase==='info'?'The client gets your question. Nothing else goes out.':(canEmail(d)?'This creates their private proposal page and emails the link to '+esc(mailOf(d).to)+' from your Gmail. Only the ticked options are shown to them.':'This creates the client’s private proposal page. Only the ticked options are shown to them.')):'Nothing is sent to the client. The deal moves to Closed and keeps its history.')+'</p><div class="row" style="margin-top:0"><button class="btn pri" data-act="'+(S.confirm.kind==='approve'?'doApprove':'doReject')+'"'+(S.busy?' disabled':'')+'>'+(S.confirm.kind==='approve'?'Yes, send':'Yes, reject')+'</button><button class="btn" data-act="cancel">Cancel</button></div></div>'}
  else if(counter)h+='<div class="sendrow">'+(passed?'<span class="passline">✓ Safe to send, price matches</span>':c?'':'<span class="note">Checked when you press Approve and send.</span>')+'<span class="acts2"><button class="btn danger" data-act="reject">Reject</button><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button></span></div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'');
  else h+='<div class="row"><button class="btn pri" data-act="approve"'+(rs||S.busy?' disabled':'')+'>'+lab2+'</button>'+(d.phase==='info'?'':'<button class="btn danger" data-act="reject">Reject</button>')+'</div>'+(rs?'<p class="lock">Approve is locked. '+esc(rs)+'</p>':'<p class="lock">'+(d.phase==='info'?'Nothing goes out before you approve.':'Runs the checks, then creates the client’s private proposal page. Nothing goes out before you approve.')+'</p>');
  return h}
-function draftText(d){if(S.drafts[d.id]!=null)return S.drafts[d.id];if(d.phase==='info')return d.question||'';return d.v?d.v.draft:''}
+function draftText(d){if(S.drafts[d.id]!=null)return S.drafts[d.id];if(d.phase==='info')return d.question||'';
+ /* When the proposal is emailed, the email message is the one message: it starts from QwenWork's email draft. */
+ var e=canEmail(d)&&mailOf(d);if(e&&e.body&&!e.owner_edited)return e.body;return d.v?d.v.draft:''}
 function draftPanel(d){
  return '<section class="panel"><h3><span>'+(d.phase==='info'?'Question for the client':'Draft message')+'</span><span class="note" style="font-weight:400">Click to edit</span></h3><textarea id="draft" aria-label="Draft message">'+esc(draftText(d))+'</textarea>'
  +'<div id="checkpanel">'+checks(d)+'</div></section>'}
@@ -724,6 +735,23 @@ function workRow(d){
  if(!list.length)return '<p class="note">Nothing in your portfolio library yet. Add work in Studio tools, Portfolio library.</p>';
  var s=list[(S.sim[d.id]||0)%list.length];
  return '<div class="sim"><div class="thumb" aria-hidden="true">Reel</div><b>'+esc(s.title)+'</b>'+(list.length>1?'<button class="btn sm" data-act="sim">Change</button>':'')+'</div>'}
+function mailOf(d){return d.raw.email||null}
+function canEmail(d){var e=mailOf(d);return !!(e&&e.to&&e.can_send)}
+function mailText(d){var e=mailOf(d)||{},m=S.mail[d.id]||{};return {subject:m.subject!=null?m.subject:(e.subject||''),body:draftText(d)}}
+function emailBox(d){
+ var e=mailOf(d);if(!e)return '';
+ if(!e.to)return '<p class="mailnote">'+esc(d.client)+' hasn’t confirmed an email address in the chat, so nothing is emailed. Approve creates their private page and you share the link yourself.</p>';
+ if(!e.can_send)return '<p class="mailnote">Email isn’t set up yet, so nothing is emailed to '+esc(e.to)+'. Approve creates their private page and you share the link yourself.</p>';
+ var t=mailText(d);
+ return '<div class="mail"><div class="mail-h"><b>Email to '+esc(d.client)+(e.drafted_by==='qwenwork'?'<span class="qw">Drafted by QwenWork</span>':'')+'</b><span>To '+esc(e.to)+(e.from?' · from '+esc(e.from):'')+'</span></div>'
+ +'<label>Subject<input id="msubj" maxlength="150" value="'+esc(t.subject)+'"></label>'
+ +'<label>Message<textarea id="draft" aria-label="Email message">'+esc(t.body)+'</textarea></label>'
+ +'<p class="mlink">BidPilot adds their private proposal link at the end: <code>Your private proposal: https://…/p/…</code></p></div>'}
+function mailSent(d){
+ var e=mailOf(d),x=e&&e.sent;if(!x)return '';
+ if(x.status==='accepted')return '<p class="mailsent">Emailed to '+esc(x.recipient)+(x.accepted_at?' on '+esc(when(x.accepted_at)):'')+': “'+esc(x.subject)+'”</p>';
+ if(x.status==='failed')return '<p class="mailsent bad">The email to '+esc(x.recipient)+' didn’t go out. '+esc(x.error||'')+'</p><div class="row" style="margin-top:0"><button class="btn sm" data-act="retryMail" data-vid="'+esc(x.version_id)+'">Try the email again</button></div>';
+ return '<p class="mailsent bad">The email to '+esc(x.recipient)+' may not have gone out. Check your Gmail Sent folder before sending it again.</p>'}
 function counterView(d){
  var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div>'+(d.phase==='counter'?'<span class="needtag">Needs a counter</span>':'')+'</div>';
  h+=wantsCard(d);
@@ -731,7 +759,7 @@ function counterView(d){
  if(d.est&&d.ask)h+=gaps(d);
  h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
  h+=step(2,'Show them similar work',workRow(d));
- h+=step(3,'Check the message and send','<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea><div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ h+=step(3,canEmail(d)?'Check the email and send':'Check the message and send',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
@@ -773,7 +801,7 @@ function dealView(d){
   +step(2,'Confirm the booking',holdPreview(d)+'<div class="row" style="margin-top:0"><button class="btn pri" data-act="confirmBooking"'+(S.busy?' disabled':'')+'>Confirm booking</button></div>')
   +coll('plink','Proposal link',linkRow(d))+tail;
  if(d.phase==='sent')return h+(d.est&&d.ask?gaps(d):'')
-  +statusCard('wait','Waiting on '+esc(d.client),'You sent the proposal on '+esc(approvalAt(d,'approve')||d.rcv)+'. They haven’t picked an option yet.','<div class="slink">'+linkRow(d)+'</div>')
+  +statusCard('wait','Waiting on '+esc(d.client),'You sent the proposal on '+esc(approvalAt(d,'approve')||d.rcv)+'. They haven’t picked an option yet.','<div class="slink">'+mailSent(d)+linkRow(d)+'</div>')
   +step(1,'What you offered',offeredCards(d))+tail;
  if(d.phase==='booked')return h
   +statusCard('ok','Booked','You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.','<div class="row" style="margin-top:2px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button><button class="btn danger" data-act="askRelease" data-id="'+d.id+'">Remove from calendar</button></div>'+releaseConfirm(d.id))
@@ -940,8 +968,13 @@ async function approveFlow(d){
  if(c.ok){S.confirm={deal:d.id,kind:'approve',vid:vid,ids:ids};render()}
  else{render();var k=S.check[d.id];say('Not sent. '+(k.safe.ok?(k.price.msg||c.message||'The check did not pass.'):k.safe.msg.replace('Blocked: ','')+'.'))}}
 async function doApprove(d){
- var cf=S.confirm;S.busy=true;render();
- var r=await api('/api/approve',{version_id:cf.vid,option_ids:cf.ids.length===d.opts.length?undefined:cf.ids});
+ var cf=S.confirm,ids=cf.ids.length===d.opts.length?undefined:cf.ids,mail=canEmail(d)?mailText(d):null,r;S.busy=true;render();
+ if(mail){
+  var rv=await api('/api/release-review',{version_id:cf.vid,option_ids:ids});
+  r=rv.ok?await api('/api/approve-and-send',{version_id:cf.vid,option_ids:ids,reviewed_digest:rv.reviewed_digest,email_subject:mail.subject,email_body:mail.body}):rv;
+  if(r.ok){S.busy=false;S.confirm=null;delete S.check[d.id];delete S.mail[d.id];await refreshState(false);topPane();
+   say(r.email_status==='accepted'?'Proposal page created and emailed to '+mailOf(DEALS[d.id]||d).to+'.':'Proposal page created, but the email didn’t go out. Copy the link or try the email again.');return}}
+ else r=await api('/api/approve',{version_id:cf.vid,option_ids:ids});
  if(!r.ok&&(r.reasons||[]).indexOf('capacity_changed')>-1){S.confirm=null;d.v.version_id=cf.vid;if(await freshen(d,true))return}
  S.busy=false;S.confirm=null;delete S.check[d.id];
  await refreshState(false);topPane();
@@ -969,6 +1002,7 @@ document.addEventListener('click',async function(e){
   case 'askRelease':S.confirm={deal:b.dataset.id,kind:'release'};render();break;
   case 'doRelease':S.busy=true;r=await api('/api/calendar/release',{deal_id:b.dataset.id});S.busy=false;S.confirm=null;await refreshState(false);say(r.ok?'Removed from your calendar and your deals. The hours are free again.'+rerunNote(r):(r.message||'Not removed.'));break;
   case 'cancel':S.confirm=null;render();break;
+  case 'retryMail':S.busy=true;r=await api('/api/retry-email',{version_id:b.dataset.vid});S.busy=false;await refreshState(false);say(r.ok?'Email sent.':'The email still didn’t go out. '+(r.error||''));break;
   case 'refplay':v=b.closest('.refclip').querySelector('video');if(v){v.currentTime=+b.dataset.t||0;v.play().catch(function(){})}break;
   case 'doApprove':
    if(d.phase==='info'){S.busy=true;r=await api('/api/send-question',{deal_id:d.id,question:draftText(d)});S.busy=false;S.confirm=null;delete S.drafts[d.id];await refreshState(false);say(r.ok?'Question sent to '+d.client+'. It will return to your queue when they reply.':(r.message||'The question was not sent.'));break}
@@ -1008,6 +1042,7 @@ document.addEventListener('click',async function(e){
 });
 document.addEventListener('change',function(e){var b=e.target.closest('[data-act="tick"]');if(b){var d=cur(),t=tickset(d);t[b.dataset.opt]=b.checked;delete S.check[d.id];render()}});
 document.addEventListener('input',function(e){
+ if(e.target.id==='msubj'){var dm=cur();S.mail[dm.id]=S.mail[dm.id]||{};S.mail[dm.id].subject=e.target.value}
  if(e.target.id==='draft'){var d=cur();S.drafts[d.id]=e.target.value;delete S.check[d.id];S.confirm=null;var p=document.getElementById('checkpanel');if(p)p.innerHTML=checks(d)}
  if(e.target.classList&&e.target.classList.contains('qty')&&e.target.id.indexOf('q-')===0){var d2=cur();S.qty[d2.id]=S.qty[d2.id]||{};S.qty[d2.id][e.target.id.slice(2)]=parseFloat(e.target.value)||0;var t=document.getElementById('esttotals');if(t)t.innerHTML=totalsHtml(readTotals(d2));var lp=document.getElementById('livest');if(lp){var tmp=document.createElement('div');tmp.innerHTML=liveEstimatePanel(d2);lp.replaceWith(tmp.firstChild)}}});
 window.addEventListener('keydown',function(e){if(e.key==='Escape'&&(S.prev||S.notes)){S.prev=null;S.notes=false;render()}});

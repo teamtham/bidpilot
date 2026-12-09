@@ -142,6 +142,41 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertEqual(self.c.execute("SELECT count(*) FROM approvals WHERE action='approve'").fetchone()[0], 1)
         self.assertNotIn(self.version, json.dumps(self.rpc('list_pending_work', {})['proposal_compositions']))
 
+    def test_agent_drafted_email_owner_edits_and_link(self):
+        self.start()
+        self.turn('Send it to mei@example.com', 'mei@example.com')
+        self.turn('Juniper Cafe requests three videos with captions by 2026-12-11 and budget 2700.')
+        priced = self.rpc('price_inquiry_scope', {'inquiry_id': self.inquiry, 'expected_revision': 0, 'offer_request': INQUIRY})
+        page = {'headline': 'A cafe launch', 'introduction': 'A warm espresso-led story.', 'sections': [],
+                'email': {'subject': 'Your Juniper Cafe launch videos', 'body': 'Hi Mei, your proposal is ready. Alex'}}
+        self.version = self.rpc('compose_proposal_page', {'version_id': priced['version_id'], 'page': page})['version_id']
+        self.assertTrue(self.rpc('check_draft', {'version_id': self.version})['outcome']['passed'])
+        status, raw = self.http('GET', '/api/state', owner=True)
+        email = [d for d in json.loads(raw)['deals'] if d['deal_id'] == priced['deal_id']][0]['email']
+        self.assertEqual((email['to'], email['subject'], email['drafted_by'], email['can_send']),
+                         ('mei@example.com', 'Your Juniper Cafe launch videos', 'qwenwork', True))
+        review = self.review()
+        payload = {'version_id': self.version, 'option_ids': review['option_ids'], 'reviewed_digest': review['reviewed_digest'],
+                   'email_subject': 'Bad\r\nBcc: x@example.com', 'email_body': 'Hi'}
+        status, raw = self.http('POST', '/api/approve-and-send', payload, owner=True)
+        self.assertEqual(status, 409)
+        self.assertIn('invalid_email_text', json.loads(raw)['reasons'])
+        payload.update(email_subject='Juniper Cafe: your launch proposal', email_body='Hi Mei,\n\nHere it is.\n\nAlex')
+        with patch('delivery.smtplib.SMTP') as smtp:
+            smtp.return_value.send_message.side_effect = lambda m: self.mail.append(m) or {}
+            status, raw = self.http('POST', '/api/approve-and-send', payload, owner=True)
+        result = json.loads(raw)
+        self.assertEqual((status, result['email_status']), (200, 'accepted'), raw)
+        self.assertEqual(self.mail[0]['Subject'], 'Juniper Cafe: your launch proposal')
+        self.assertEqual(self.mail[0].get_content().strip(), 'Hi Mei,\n\nHere it is.\n\nAlex\n\nYour private proposal:\n' + result['url'])
+
+    def test_outbound_check_reads_the_agent_email(self):
+        version = {'page_json': json.dumps({'headline': 'H', 'introduction': 'I', 'sections': [],
+                                            'email': {'subject': 'Subject line', 'body': 'Body text'}})}
+        text = commerce.page_text(version)
+        self.assertIn('Subject line', text)
+        self.assertIn('Body text', text)
+
     def test_invalid_email_stale_recipient_and_unfinished_composition(self):
         self.start()
         for email in ('bad', 'x@example.com\r\nBcc: victim@example.com', 'a..b@example.com'):
@@ -156,6 +191,10 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertIn('review_mismatch', result['reasons'])
         draft = core.save_draft(self.c, self.version, 'An updated cafe direction.')
         self.version = draft
+        # An owner edit keeps the composed page; a version with no page at all
+        # (composition unfinished) still cannot be emailed.
+        with self.c:
+            self.c.execute('UPDATE proposal_versions SET page_json=NULL WHERE id=?', (draft,))
         self.rpc('check_draft', {'version_id': draft})
         status, result, _ = self.approve()
         self.assertEqual(status, 409)
