@@ -169,7 +169,10 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertEqual((status, result['email_status']), (200, 'accepted'), raw)
         self.assertEqual(self.mail[0]['Subject'], 'Juniper Cafe: your launch proposal')
         self.assertEqual(self.mail[0].get_content().strip(), 'Hi Mei,\n\nHere it is.\n\nAlex\n\nYour private proposal:\n' + result['url'])
-        self.assertEqual(email['body'], 'Hi Mei, your proposal is ready. Alex\n\nYour proposal: [proposal link]')
+        # The preview already shows the real link the client gets.
+        shown = email['body'].rsplit('Your proposal: ', 1)[1]
+        self.assertTrue(shown.startswith('https://proposals.example.com/p/'), shown)
+        self.assertEqual(shown, result['url'])
 
     def test_link_token_sits_inside_the_message(self):
         self.assertEqual(delivery.with_link('Hi Mei,\n\nIt is ready.\n\nAlex'),

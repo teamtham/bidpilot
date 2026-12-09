@@ -1299,7 +1299,9 @@ def approve(conn, version_id, selected_option_id=None, actor="alex",
             conn.commit()
             return {"ok": False, "reasons": reasons}
 
-        token = secrets.token_urlsafe(24)  # 192 bits
+        import delivery
+        # The link the owner already saw in the email preview, else a new one.
+        token = delivery.take_reserved(conn, deal["id"]) or secrets.token_urlsafe(24)  # 192 bits
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         conn.execute(
             "UPDATE proposal_versions SET status='published', token_hash=?,"

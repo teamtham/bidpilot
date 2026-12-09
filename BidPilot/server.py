@@ -318,6 +318,8 @@ class Handler(BaseHTTPRequestHandler):
                 # Catch calendar changes made anywhere else (a client booking,
                 # another tool) so the dashboard never shows an out-of-date estimate.
                 refresh_stale_estimates(self.conn)
+                import delivery
+                delivery.reserve_links(self.conn)
                 self.conn.execute("BEGIN")
                 return self.send_json(state(self.conn))
             if path.startswith("/p/"):
@@ -1770,7 +1772,7 @@ def deal_email(conn, deal_id):
     sent = conn.execute("SELECT o.recipient,o.subject,o.body,o.status,o.error,o.accepted_at,o.version_id"
                         " FROM proposal_outbox o JOIN proposal_versions v ON v.id=o.version_id"
                         " WHERE v.deal_id=? ORDER BY o.created_at DESC LIMIT 1", (deal_id,)).fetchone()
-    draft = delivery.draft(conn, version)
+    draft = delivery.draft(conn, version, delivery.reserved_url(conn, deal_id))
     return {"to": target["email"] if target and target["confirmed"] else None,
             "subject": draft["subject"], "body": draft["body"], "drafted_by": draft["by"],
             "can_send": bool(config["ready"]), "not_ready_reason": config.get("reason"),

@@ -4,6 +4,7 @@ Publication is atomic with the outbox. SMTP acceptance is not inbox delivery.
 An interrupted SMTP attempt requires operator reconciliation, not blind retry.
 """
 import hashlib
+import secrets
 import ipaddress
 import json
 import os
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS proposal_outbox (
  body TEXT NOT NULL, message_id TEXT UNIQUE NOT NULL, status TEXT NOT NULL,
  attempts INTEGER NOT NULL DEFAULT 0, error TEXT, created_at REAL NOT NULL,
  accepted_at REAL);
+CREATE TABLE IF NOT EXISTS proposal_link_reserve (
+ deal_id TEXT PRIMARY KEY, token TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS proposal_compositions (
  source_version_id TEXT PRIMARY KEY, version_id TEXT NOT NULL UNIQUE,
  page_hash TEXT NOT NULL);
@@ -126,18 +129,48 @@ LINK_LINE = '\n\nYour private proposal:\n'
 LINK_TOKEN = '[proposal link]'
 
 
-def with_link(body):
+def reserve_links(conn):
+    """Give each deal awaiting send the private link it will get, so the
+    owner sees the real link in the email before pressing Send. The page
+    behind it only opens once the proposal is released."""
+    rows = conn.execute(
+        "SELECT d.id FROM deals d WHERE d.status NOT IN ('closed','rejected','confirmed','booked')"
+        " AND NOT EXISTS (SELECT 1 FROM proposal_link_reserve r WHERE r.deal_id=d.id)"
+        " AND EXISTS (SELECT 1 FROM proposal_versions v WHERE v.deal_id=d.id AND v.status IN ('draft','checked','blocked'))").fetchall()
+    if rows:
+        with conn:
+            for row in rows:
+                conn.execute('INSERT OR IGNORE INTO proposal_link_reserve VALUES (?,?,?)',
+                             (row['id'], secrets.token_urlsafe(24), db.now()))
+
+
+def take_reserved(conn, deal_id):
+    """The deal's reserved token, used once by the release (inside its transaction)."""
+    row = conn.execute('SELECT token FROM proposal_link_reserve WHERE deal_id=?', (deal_id,)).fetchone()
+    if not row:
+        return None
+    conn.execute('DELETE FROM proposal_link_reserve WHERE deal_id=?', (deal_id,))
+    return row['token']
+
+
+def reserved_url(conn, deal_id):
+    row = conn.execute('SELECT token FROM proposal_link_reserve WHERE deal_id=?', (deal_id,)).fetchone()
+    base = configuration().get('public_url', '')
+    return (base + '/p/' + row['token']) if row and base else None
+
+
+def with_link(body, url=None):
     """Put the link line inside the message, before the sign-off."""
-    if LINK_TOKEN in body:
+    if LINK_TOKEN in body or (url and url in body):
         return body
     parts = body.rstrip().split('\n\n')
-    line = 'Your proposal: ' + LINK_TOKEN
+    line = 'Your proposal: ' + (url or LINK_TOKEN)
     if len(parts) > 1 and len(parts[-1]) <= 40:
         return '\n\n'.join(parts[:-1] + [line, parts[-1]])
     return '\n\n'.join(parts + [line])
 
 
-def draft(conn, version):
+def draft(conn, version, url=None):
     """The covering email for this version: the agent's draft when it wrote
     one, else a plain note from the page headline and introduction."""
     try:
@@ -146,11 +179,12 @@ def draft(conn, version):
         page = {}
     mail = page.get('email') if isinstance(page.get('email'), dict) else None
     if mail and mail.get('subject') and mail.get('body'):
-        return {'subject': mail['subject'], 'body': with_link(mail['body']), 'by': 'qwenwork'}
+        body = mail['body'].replace(LINK_TOKEN, url) if url else mail['body']
+        return {'subject': mail['subject'], 'body': with_link(body, url), 'by': 'qwenwork'}
     counter = conn.execute("SELECT 1 FROM proposal_versions WHERE deal_id=? AND id<>? AND status IN ('published','superseded','confirmed')", (version['deal_id'], version['id'])).fetchone()
     subject = 'Alex Tan Productions: ' + ('your revised proposal' if counter else 'your proposal')
     body = '\n\n'.join(x for x in (page.get('headline', ''), page.get('introduction', '')) if x)
-    return {'subject': subject, 'body': with_link(body), 'by': 'bidpilot'}
+    return {'subject': subject, 'body': with_link(body, url), 'by': 'bidpilot'}
 
 
 def owner_text(subject, body):
@@ -171,7 +205,8 @@ def queue(conn, version, token, review_digest, chosen, subject=None, body=None):
     drafted = draft(conn, version)
     subject = subject or drafted['subject']
     body = body or drafted['body']
-    body = body.replace(LINK_TOKEN, url) if LINK_TOKEN in body else body + LINK_LINE + url
+    body = (body.replace(LINK_TOKEN, url) if LINK_TOKEN in body
+            else body if url in body else body + LINK_LINE + url)
     conn.execute('INSERT INTO proposal_outbox(version_id,recipient,review_digest,option_ids_json,url,subject,body,message_id,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                  (version['id'], target['email'], review_digest, db.j(chosen), url, subject, body,
                   '<proposal-' + version['id'] + '@bidpilot>', 'queued' if config['ready'] else 'failed',

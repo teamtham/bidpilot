@@ -745,8 +745,7 @@ function emailBox(d){
  var t=mailText(d);
  return '<div class="mail"><div class="mail-h"><b>Email to '+esc(d.client)+(e.drafted_by==='qwenwork'?'<span class="qw">Drafted by QwenWork</span>':'')+'</b><span>To '+esc(e.to)+(e.from?' · from '+esc(e.from):'')+'</span></div>'
  +'<label>Subject<input id="msubj" maxlength="150" value="'+esc(t.subject)+'"></label>'
- +'<label>Message<textarea id="draft" aria-label="Email message">'+esc(t.body)+'</textarea></label>'
- +'<p class="mlink"><code>[proposal link]</code> becomes their private proposal link when you send. If you delete it, the link is added at the end.</p></div>'}
+ +'<label>Message<textarea id="draft" aria-label="Email message">'+esc(t.body)+'</textarea></label>'+'</div>'}
 function mailSent(d){
  var e=mailOf(d),x=e&&e.sent;if(!x)return '';
  if(x.status==='accepted')return '<p class="mailsent">Emailed to '+esc(x.recipient)+(x.accepted_at?' on '+esc(when(x.accepted_at)):'')+': “'+esc(x.subject)+'”</p>';
@@ -759,7 +758,7 @@ function counterView(d){
  if(d.est&&d.ask)h+=gaps(d);
  h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
  h+=step(2,'Show them similar work',workRow(d));
- h+=step(3,'Send the message',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ h+=step(3,'Check the message and send',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
