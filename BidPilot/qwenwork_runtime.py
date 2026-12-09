@@ -1,6 +1,7 @@
 """Durable public API transport; commercial release remains founder-only."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS qwenwork_work (
  status TEXT NOT NULL DEFAULT 'queued', session_id TEXT, turn_id TEXT,
  created_at REAL NOT NULL, due REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
  contract_retries INTEGER NOT NULL DEFAULT 0,
- response_json TEXT, error TEXT, finished_at REAL);
+ response_json TEXT, error TEXT, finished_at REAL, started_at REAL);
 CREATE TABLE IF NOT EXISTS qwenwork_inquiry_sessions (
  inquiry_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, expires_at REAL NOT NULL);
 ''' + qwenwork_commercial.SELECTIONS_SCHEMA
@@ -48,6 +49,13 @@ def _ensure_schema(c):
     if not any(row[1] == 'contract_retries' for row in c.execute('PRAGMA table_info(qwenwork_work)')):
         with c:
             c.execute('ALTER TABLE qwenwork_work ADD COLUMN contract_retries INTEGER NOT NULL DEFAULT 0')
+    if not any(row[1] == 'started_at' for row in c.execute('PRAGMA table_info(qwenwork_work)')):
+        with c:
+            c.execute('ALTER TABLE qwenwork_work ADD COLUMN started_at REAL')
+
+
+def split_enabled():
+    return os.environ.get('BIDPILOT_QWENWORK_SPLIT') == '1'
 
 
 def enqueue(c, key, kind, inquiry, payload):
@@ -76,11 +84,20 @@ def discover(c):
                 {'sequence': seq, 'revision': ctx['revision'], 'media': media})
 
 
-def session_name(c, inquiry_id):
+def session_name(c, inquiry_id, role=None):
     row = c.execute('SELECT d.client FROM inquiries i LEFT JOIN deals d ON d.id=i.deal_id WHERE i.id=?',
                     (inquiry_id,)).fetchone()
     label = row['client'] if row and row['client'] else inquiry_id[:8]
-    return 'BidPilot · ' + label
+    if role and label == inquiry_id[:8]:
+        ctx = chat.context(c, {'inquiry_id': inquiry_id})
+        superseded = {f.get('supersedes') for f in ctx['facts'] if f.get('supersedes')}
+        for fact in reversed(ctx['facts']):
+            if (fact['id'] not in superseded and fact['status'] == 'confirmed'
+                    and fact['subject'] in ('client.name', 'client_name', 'business_name', 'business.name', 'offer.client')
+                    and isinstance(fact['value'], str) and fact['value'].strip()):
+                label = fact['value'].strip()
+                break
+    return 'BidPilot · ' + (role + ' · ' if role else '') + label
 
 
 def _api_step(c, inquiry_id, step_key, status, note, offer_id=None):
@@ -330,7 +347,11 @@ def _repair_feedback(c, row, rejected_text, error):
     """Feedback turn for a rejected answer, mirroring the local adapter."""
     payload = json.loads(row['payload_json'])
     if row['kind'] != 'chat':
-        shape = ('{"offer_request":{"as_of":"YYYY-MM-DD","offer":{...engine fields...},"production_facts":{...}},'
+        shape = ('{"comparable_ids":[...],"similar_work_asset_id":"..."} with only IDs present in the portfolio file'
+                 if row['kind'] == 'scoping' else
+                 '{"offer_request":{"as_of":"YYYY-MM-DD","offer":{...engine fields...},"production_facts":{...}}} with NO other top-level keys'
+                 if row['kind'] == 'brief' and payload.get('split') else
+                 '{"offer_request":{"as_of":"YYYY-MM-DD","offer":{...engine fields...},"production_facts":{...}},'
                  '"comparable_ids":[...],"similar_work_asset_id":"..."} with NO other top-level keys in the answer '
                  '(as_of belongs INSIDE offer_request; keep it there)'
                  if row['kind'] == 'brief' else
@@ -398,8 +419,8 @@ def tick(client, c):
     with c:
         # A crash during POST has an unknown remote outcome. Never blindly replay.
         c.execute("UPDATE qwenwork_work SET status='blocked',error='dispatch_outcome_unknown',finished_at=? WHERE status='dispatching' AND due<=?", (time.time(), time.time()))
-        c.execute("UPDATE qwenwork_work SET status='blocked',error='commercial_runtime_disabled',finished_at=? WHERE kind NOT IN ('chat','brief','compose') AND status IN ('queued','running')", (time.time(),))
-    row = c.execute("SELECT w.* FROM qwenwork_work w WHERE kind IN ('chat','brief','compose') AND status IN ('queued','running') AND due<=? AND NOT EXISTS (SELECT 1 FROM qwenwork_work earlier WHERE earlier.inquiry_id=w.inquiry_id AND earlier.created_at<w.created_at AND earlier.status IN ('running','dispatching')) ORDER BY created_at LIMIT 1", (time.time(),)).fetchone()
+        c.execute("UPDATE qwenwork_work SET status='blocked',error='commercial_runtime_disabled',finished_at=? WHERE kind NOT IN ('chat','brief','scoping','compose') AND status IN ('queued','running')", (time.time(),))
+    row = c.execute("SELECT w.* FROM qwenwork_work w WHERE kind IN ('chat','brief','scoping','compose') AND status IN ('queued','running') AND due<=? AND NOT EXISTS (SELECT 1 FROM qwenwork_work earlier WHERE earlier.inquiry_id=w.inquiry_id AND earlier.created_at<w.created_at AND earlier.status IN ('running','dispatching')) ORDER BY created_at LIMIT 1", (time.time(),)).fetchone()
     if not row:
         return
     try:
@@ -418,9 +439,15 @@ def tick(client, c):
                 c.execute("UPDATE qwenwork_work SET status='stale',finished_at=? WHERE key=?", (time.time(), row['key']))
             return
         if not row['session_id']:
+            if row['kind'] == 'brief' and 'split' not in payload:
+                payload['split'] = split_enabled()
+                with c:
+                    c.execute("UPDATE qwenwork_work SET payload_json=? WHERE key=? AND status='queued' AND json_extract(payload_json,'$.split') IS NULL", (db.j(payload), row['key']))
+                row = c.execute('SELECT * FROM qwenwork_work WHERE key=?', (row['key'],)).fetchone()
+                payload = json.loads(row['payload_json'])
             text = prompt(c, row, client)
             with c:
-                claimed = c.execute("UPDATE qwenwork_work SET status='dispatching',due=?,attempts=attempts+1 WHERE key=? AND status='queued'", (time.time()+30, row['key'])).rowcount
+                claimed = c.execute("UPDATE qwenwork_work SET status='dispatching',due=?,started_at=COALESCE(started_at,?),attempts=attempts+1 WHERE key=? AND status='queued'", (time.time()+30, time.time(), row['key'])).rowcount
             if not claimed:
                 return
             saved = c.execute('SELECT * FROM qwenwork_inquiry_sessions WHERE inquiry_id=? AND expires_at>?', (row['inquiry_id'], time.time()+30)).fetchone() if row['kind'] == 'chat' else None
@@ -437,8 +464,11 @@ def tick(client, c):
                     raise
                 tid = response['turn_id']
             else:
+                role = ('Intake' if row['kind'] == 'brief' and payload.get('split') else
+                        'Scoping' if row['kind'] == 'scoping' else
+                        'Negotiator' if row['kind'] == 'compose' and payload.get('split', split_enabled()) else None)
                 response = client.api('/v1/sessions', 'POST', {'initial_prompt': {'text': text},
-                    'name': session_name(c, row['inquiry_id']), 'mode': 'flash', 'locale': 'en', 'timezone': 'Asia/Singapore', 'ttl_seconds': 3600})
+                    'name': session_name(c, row['inquiry_id'], role), 'mode': 'flash', 'locale': 'en', 'timezone': 'Asia/Singapore', 'ttl_seconds': 3600})
                 sid, tid = response['session_id'], response.get('first_turn_id')
                 if row['kind'] == 'chat':
                     with c:
@@ -488,10 +518,18 @@ def tick(client, c):
                               (response['turn_id'], time.time() + 1, row['key']))
                 return
             raise
+        if outcome and outcome.get('scoping'):
+            enqueue(c, 'scoping:' + payload['receipt_id'], 'scoping', row['inquiry_id'],
+                    {'receipt_id': payload['receipt_id'], 'inquiry_id': row['inquiry_id'], 'split': True, **outcome['scoping']})
         if outcome and outcome.get('compose'):
-            enqueue(c, 'compose:' + outcome['compose'], 'compose', row['inquiry_id'], {'version_id': outcome['compose'], 'expected_revision': outcome['expected_revision']})
+            compose_payload = {'version_id': outcome['compose'], 'expected_revision': outcome['expected_revision']}
+            if row['kind'] == 'scoping' or 'split' in payload:
+                compose_payload['split'] = bool(payload.get('split'))
+            enqueue(c, 'compose:' + outcome['compose'], 'compose', row['inquiry_id'], compose_payload)
         with c:
             c.execute("UPDATE qwenwork_work SET status=?,response_json=?,finished_at=? WHERE key=?", ('blocked' if outcome and outcome.get('blocked') else 'stale' if outcome and outcome.get('stale') else 'done', db.j(answer), time.time(), row['key']))
+        if not (outcome and (outcome.get('blocked') or outcome.get('stale'))):
+            print(f"QwenWork {row['kind']} job done in {max(0, time.time() - (row['started_at'] or row['created_at'])):.1f}s", flush=True)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         c.rollback()
         reason = str(exc) if (str(exc).startswith('invalid_scope:') or str(exc) in ('sign_in_required', 'http_401', 'http_403', 'http_429', 'work_timeout', 'remote_turn_failed', 'reference_runtime_disabled', 'question_bank_mismatch', 'stale_revision', 'reference_duration_unavailable', 'invalid_reference_observation', 'unsafe_reference_cue', 'unverified_portfolio_selection', 'invalid_comparable_selection', 'ungrounded_fact', 'invalid_json', 'ungrounded_production_input', 'priced_revision_conflict')) else 'api_or_contract_failure'

@@ -62,7 +62,7 @@ def reconcile(db_path, records_path=HERE / "drive_files.json"):
         if conn.execute("SELECT 1 FROM sqlite_master WHERE name='qwenwork_work'").fetchone():
             requeued = conn.execute(
                 "UPDATE qwenwork_work SET status='queued', due=0, error=NULL, finished_at=NULL, attempts=0"
-                " WHERE kind='brief' AND status='blocked' AND error='api_or_contract_failure'"
+                " WHERE kind IN ('brief','scoping') AND status='blocked' AND error='api_or_contract_failure'"
                 " AND session_id IS NULL").rowcount
         conn.commit()
         print(f"Drive records added: {added}; briefs queued again: {requeued}", flush=True)

@@ -5,6 +5,10 @@ description: Extracts a structured BidPilot offer from an inquiry or client chan
 
 # BidPilot intake
 
+## API agent mode
+
+Only when the prompt explicitly identifies you as the Intake API agent, return only `offer_request` or the blocked form requested in that prompt. Do not select past projects or clips. Hand the structured request to the Scoping agent; no tools are available in this mode. These API-specific instructions take precedence over the general workflow below.
+
 ## Mandatory per-turn workflow
 
 Read `QUESTION_BANK.md` beside this actual loaded skill on EVERY buyer turn (bank v1.0.0). If unavailable, block the turn and report the missing installed companion path. Read the current brief/form, revision, confirmed and superseded facts, reference evidence, prior answers and inherited offer. Select and naturally word one or two highest-impact unresolved buyer requirements using the bank; do not repeat answered questions. Persist sourced answers and superseding corrections through bidpilot-runtime, reusing older facts without re-attributing their sources. Missing labor, rates, expenses and crew go privately to Alex or the dated approved catalog. Structured intake includes confirmed pricing keys in `offer_request.production_facts` with literal source evidence. Other requirements remain in private scope evidence and require supported mapping or Alex clarification. First-cut is not final delivery. References cannot establish footage supply or editing effort.
@@ -15,7 +19,7 @@ Let the buyer start with only a reference clip or message. Before wrapping up as
 
 ## Inputs and output
 
-Inputs are the raw message, structured form fields if present, source ID, demo clock, and the previous published offer for updates. Return one JSON object with `as_of`, `offer`, `evidence` (field to source field or literal quote), `missing_fields`, and `clarification`. The run skill adds `comparable_ids`.
+Inputs are the raw message, structured form fields if present, source ID, demo clock, and the previous published offer for updates. Return one JSON object with `as_of`, `offer`, `evidence` (field to source field or literal quote), `missing_fields`, and `clarification`. The run skill adds comparable project IDs.
 
 1. Map the client name, video format, shoot mode and number of shoot days, locations, interviewees, scripting, deliverable count, editing and graphics levels, revision rounds, captioned versions, deadline, budget, and founder-supplied direct costs. Use the field types in the engine schema.
    `client` must be the business or person named in the form or buyer transcript, never a project description or generated label. If unknown, include `offer.client` in missing_fields and ask for the business or person's name. The chat pricing path refuses description-like names with `client_name_required`.

@@ -72,6 +72,9 @@ class SessionClient(DriveClient):
 
 class PipelineCase(unittest.TestCase):
     def setUp(self):
+        switch = patch.dict(os.environ, {'BIDPILOT_QWENWORK_SPLIT': '0'})
+        switch.start()
+        self.addCleanup(switch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.c = db.connect(Path(self.tmp.name) / 'app.db')
         core.load_seed(self.c)
@@ -461,6 +464,133 @@ class ComparableValidationTests(PipelineCase):
         self.assertIn('interviewees', feedback['instruction'])
         status = self.c.execute("SELECT status,error FROM qwenwork_work WHERE kind='brief'").fetchone()
         self.assertEqual((status['status'], status['error']), ('done', None))
+
+
+class SplitAgentTests(PipelineCase):
+    submitted_brief = ComparableValidationTests.submitted_brief
+
+    def setUp(self):
+        super().setUp()
+        self.root = Path(__file__).resolve().parent.parent / 'bidpilot-build-guide'
+        self.patches = [patch.object(commercial, 'skills_root', return_value=self.root),
+                        patch.object(runtime, 'skills_root', return_value=self.root)]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def split_row(self):
+        inquiry, row = self.submitted_brief()
+        payload = json.loads(row['payload_json'])
+        payload['split'] = True
+        with self.c:
+            self.c.execute('UPDATE qwenwork_work SET payload_json=? WHERE key=?', (json.dumps(payload), row['key']))
+        return inquiry, self.c.execute('SELECT * FROM qwenwork_work WHERE key=?', (row['key'],)).fetchone()
+
+    def request(self):
+        return json.loads(json.dumps({k: v for k, v in INQUIRY.items() if k != 'pricing_mode'}))
+
+    def test_split_intake_has_own_prompt_and_does_not_price(self):
+        inquiry, row = self.split_row()
+        text = runtime.prompt(self.c, row, DriveClient())
+        self.assertNotIn('comparable_ids', text)
+        self.assertNotIn('/bidpilot/portfolio/', text)
+        self.assertIn('No tools are available', text)
+        answer = {'offer_request': self.request()}
+        answer['offer_request']['pricing_mode'] = 'invented'
+        result = commercial.apply(self.c, row, answer)
+        self.assertIn('scoping', result)
+        self.assertNotIn('pricing_mode', result['scoping']['offer_request'])
+        self.assertEqual(self.c.execute('SELECT count(*) FROM offers').fetchone()[0], 0)
+        invalid = self.request()
+        invalid['offer']['interviewees'] = None
+        with self.assertRaisesRegex(ValueError, 'invalid_scope:'):
+            commercial.apply(self.c, row, {'offer_request': invalid})
+
+    def test_scoping_validates_and_prices(self):
+        inquiry, row = self.split_row()
+        outcome = commercial.apply(self.c, row, {'offer_request': self.request()})
+        payload = {'receipt_id': json.loads(row['payload_json'])['receipt_id'], 'inquiry_id': inquiry,
+                   'split': True, **outcome['scoping']}
+        runtime.enqueue(self.c, 'scoping:test', 'scoping', inquiry, payload)
+        scope = self.c.execute("SELECT * FROM qwenwork_work WHERE key='scoping:test'").fetchone()
+        text = runtime.prompt(self.c, scope, DriveClient())
+        self.assertIn('comparable_ids', text)
+        material = json.loads(text.rsplit('\n', 1)[1])
+        self.assertNotIn('budget_sgd', material['offer_request']['offer'])
+        result = commercial.apply(self.c, scope, {'comparable_ids': [
+            {'id': 'P-041', 'why': 'Similar cafe'}, {'id': 'P-999', 'why': 'Unknown'}],
+            'similar_work_asset_id': 'cafe'})
+        self.assertIn('compose', result)
+        saved = self.c.execute('SELECT * FROM qwenwork_selections WHERE inquiry_id=?', (inquiry,)).fetchone()
+        self.assertIn('P-999', saved['dropped_json'])
+        self.assertEqual([x['id'] for x in json.loads(saved['comparable_ids_json'])], ['P-041'])
+        deal = self.c.execute('SELECT deal_id FROM inquiries WHERE id=?', (inquiry,)).fetchone()[0]
+        steps = {x[0] for x in self.c.execute('SELECT step_key FROM run_steps WHERE deal_id=? AND "trigger"=?', (deal, 'api'))}
+        self.assertTrue({'intake', 'scoping', 'engine'} <= steps)
+
+    def test_reconcile_requeues_only_safe_scoping_failures(self):
+        from deploy import seed_hosted_db
+        records = Path(self.tmp.name) / 'records.json'
+        records.write_text('[]')
+        inquiry, row = self.split_row()
+        for key, sid in [('scope-safe', None), ('scope-sent', 'session')]:
+            runtime.enqueue(self.c, key, 'scoping', inquiry, {'expected_revision': 0})
+            with self.c:
+                self.c.execute("UPDATE qwenwork_work SET status='blocked',error='api_or_contract_failure',session_id=? WHERE key=?", (sid, key))
+        seed_hosted_db.reconcile(Path(self.tmp.name) / 'app.db', records)
+        state = dict(self.c.execute("SELECT key,status FROM qwenwork_work WHERE key IN ('scope-safe','scope-sent')"))
+        self.assertEqual(state, {'scope-safe': 'queued', 'scope-sent': 'blocked'})
+
+    def test_split_sessions_repair_and_switch_persistence(self):
+        inquiry, row = self.submitted_brief()
+        with self.c:
+            self.c.execute("UPDATE qwenwork_work SET status='done' WHERE kind='chat'")
+        answers = [json.dumps({'offer_request': self.request()}),
+                   json.dumps({'comparable_ids': 'invalid'}),
+                   json.dumps({'comparable_ids': [{'id': 'P-041', 'why': 'Cafe'}], 'similar_work_asset_id': 'cafe'}),
+                   json.dumps({'page': {'headline': 'Your cafe launch', 'introduction': 'A warm launch film.',
+                                         'sections': [], 'portfolio': []}})]
+
+        class DistinctSessions(SessionClient):
+            def __init__(self, answers):
+                super().__init__(answers)
+                self.names = []
+                self.sessions = []
+            def api(self, path, method='GET', data=None, headers=None):
+                if path == '/v1/sessions' and method == 'POST':
+                    sid = 's' + str(len(self.names))
+                    self.names.append(data['name'])
+                    self.sessions.append(sid)
+                    return {'session_id': sid, 'first_turn_id': self._new_turn()}
+                if re.fullmatch(r'/v1/sessions/s\d+/prompt', path) and method == 'POST':
+                    self.prompts.append((path, data['text']))
+                    return {'turn_id': self._new_turn()}
+                match = re.fullmatch(r'/v1/sessions/s\d+/turns/(t\d+)', path)
+                if match and method == 'GET':
+                    return {'status': 'completed', 'final_message': self.turns[match.group(1)]}
+                return DriveClient.api(self, path, method, data, headers)
+
+        client = DistinctSessions(answers)
+        def tick():
+            with self.c:
+                self.c.execute('UPDATE qwenwork_work SET due=0')
+            runtime.tick(client, self.c)
+        with patch.dict(os.environ, {'BIDPILOT_QWENWORK_SPLIT': '1'}):
+            tick()
+        for _ in range(8):
+            with patch.dict(os.environ, {'BIDPILOT_QWENWORK_SPLIT': '0'}):
+                tick()
+        self.assertEqual(len(client.names), 3)
+        for name, role in zip(client.names, ('Intake', 'Scoping', 'Negotiator')):
+            self.assertTrue(name.startswith('BidPilot · ' + role + ' · '), name)
+        self.assertEqual(len(client.prompts), 1)
+        self.assertEqual(client.prompts[0][0], '/v1/sessions/s1/prompt')
+        self.assertIn('only IDs present in the portfolio file', client.prompts[0][1])
+        statuses = dict(self.c.execute("SELECT kind,status FROM qwenwork_work WHERE kind IN ('brief','scoping')"))
+        self.assertEqual(statuses, {'brief': 'done', 'scoping': 'done'})
+        scope = self.c.execute("SELECT payload_json FROM qwenwork_work WHERE kind='scoping'").fetchone()
+        self.assertTrue(json.loads(scope[0])['offer_request'])
+        self.assertTrue(self.c.execute("SELECT 1 FROM qwenwork_work WHERE kind='compose'").fetchone())
 
 
 class ComposePortfolioTests(PipelineCase):

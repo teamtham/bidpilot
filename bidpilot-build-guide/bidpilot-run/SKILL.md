@@ -5,6 +5,8 @@ description: Orchestrates a BidPilot inquiry or counteroffer through intake, sco
 
 # BidPilot run
 
+In split API mode each brief uses separate Intake, Scoping and Negotiator sessions, in that order. Intake structures the request; Scoping selects portfolio comparables; the deterministic engine alone supplies prices; Negotiator writes the proposal and covering email.
+
 For EVERY buyer turn actually load bidpilot-intake, bidpilot-scoping and bidpilot-runtime and read their installed bank companions. Do not rely on cached skill text. Intake/scoping select one or two highest-impact unresolved requirements from current brief, facts, reference evidence and prior answers; runtime saves sourced answers and corrections. Pause/resume the same inquiry/deal. New quotes and pre-booking revisions use detailed estimating with confirmed production_facts and dated approved bases. Never request historical_pricing/fixture replay to evade clarification or invent detailed_spec labor. Preserve all exact version binding, outbound checks and founder approval below.
 
 ## Inputs and output

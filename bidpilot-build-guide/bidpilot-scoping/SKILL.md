@@ -5,6 +5,10 @@ description: Profiles BidPilot video work and proposes comparable past projects.
 
 # BidPilot scoping
 
+## API agent mode
+
+Only when the prompt explicitly identifies you as the Scoping API agent, receive the Intake agent's offer request and the portfolio Drive path. Return only `comparable_ids` (each ID with a one-line why it matches and how the brief differs) and `similar_work_asset_id`. Never change the offer or price the work. Only the specified Drive download is available. These API-specific instructions take precedence over the general workflow below.
+
 ## Mandatory per-turn workflow
 
 Read the companion `QUESTION_BANK.md` from this actual loaded skill's base directory EVERY buyer turn (v1.0.0, identical to intake's bank). Missing companion blocks the turn. Read brief/form, current revision, confirmed/superseded facts, reference evidence, prior answers and inherited offer before selecting one or two highest-impact unresolved buyer requirements. Use bidpilot-runtime to save sourced answers/corrections and reuse resolved facts. Separate original edits from cutdowns, clip selection from raw footage review, and first-cut from final-file dates. Preserve descriptive requirements in private scope evidence; unsupported template requirements need Alex. Missing labor, rates, expenses, crew and feasibility go privately to Alex/catalog, not buyer labor questions. Shared shoots/prep appear once; every promised finished deliverable needs its applicable editing/captions/review/delivery scheduled. Never invent producer assumptions.
