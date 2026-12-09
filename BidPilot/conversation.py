@@ -136,6 +136,15 @@ def brief_missing(facts):
         elif f['status']=='proposed': missing.append('Confirm '+name.lower())
     return missing
 
+def email_missing(email):
+    """The proposal is emailed, so a brief can't be sent without a confirmed address."""
+    if not email or not email.get('email'): return ['Your email']
+    return [] if email.get('confirmed') else ['Confirm your email']
+
+def send_missing(ctx):
+    """Everything still needed before Send my brief unlocks."""
+    return brief_missing(ctx['facts'])+email_missing(ctx.get('proposal_email'))
+
 def context(c,args):
     inquiry=args['inquiry_id']; row=_get(c,inquiry)
     through=args.get('through_sequence', 2**63-1)
@@ -774,7 +783,7 @@ def dispatch_get(h,path):
         result['submitted'] = bool(h.conn.execute(
             'SELECT 1 FROM studio_submissions WHERE inquiry_id=? AND revision=? AND sequence=?',
             (row['id'], result['revision'], result['processed_sequence'])).fetchone())
-        result['missing'] = brief_missing(result['facts'])
+        result['missing'] = send_missing(result)
         last = h.conn.execute('SELECT id,created_at FROM studio_submissions WHERE inquiry_id=? ORDER BY created_at DESC LIMIT 1',
                               (row['id'],)).fetchone()
         result['last_receipt'] = dict(last) if last else None
@@ -809,7 +818,7 @@ def dispatch_post(h,path):
             elif action=='upload': result=upload(h.conn,row['id'],data)
             elif action=='remove': result=remove_reference(h.conn,row['id'],data)
             elif action=='submit':
-                if brief_missing(context(h.conn,{'inquiry_id':row['id']})['facts']): raise ValueError('brief_incomplete')
+                if send_missing(context(h.conn,{'inquiry_id':row['id']})): raise ValueError('brief_incomplete')
                 result=studio_assistant.submit_brief(h.conn,row['id'],data['revision'],data['sequence'])
             else: result={}
         inquiry=result.get('inquiry_id') if path=='/inquire' else row['id']

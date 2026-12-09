@@ -188,8 +188,9 @@ def prompt(c, row, client=None):
     public = {key: ctx[key] for key in ('revision', 'processed_sequence', 'facts')}
     public['turns'] = [{key: t[key] for key in ('seq', 'sender', 'body')} for t in ctx['turns'][-32:]]
     public['media_analysis_id'] = None
-    missing = chat.brief_missing(ctx['facts'])
-    public['brief_missing'] = [{'field': m, 'subject': chat.BRIEF_SUBJECTS.get(m.removeprefix('Confirm ').capitalize())}
+    missing = chat.send_missing(ctx)
+    public['brief_missing'] = [{'field': m, 'save_as': 'proposal_email (never a fact)'} if m.endswith('your email') or m == 'Your email' else
+                             {'field': m, 'subject': chat.BRIEF_SUBJECTS.get(m.removeprefix('Confirm ').capitalize())}
                                for m in missing]
     root = skills_root()
     bank = (root / 'bidpilot-intake/QUESTION_BANK.md').read_bytes()

@@ -55,6 +55,10 @@ class StudioAssistantTests(unittest.TestCase):
                 self.c.execute('INSERT INTO inquiry_facts VALUES (?,?,?,?,?,?,?,?,?)',
                                (chat.uid(), self.i, 0, self.FILLERS[name], '"x"', 'confirmed',
                                 ctx['processed_sequence'], None, 0))
+            if chat.email_missing(ctx.get('proposal_email')):
+                import delivery
+                delivery.save_recipient(self.c, {'id': self.i, 'deal_id': None}, 'buyer@example.test', True,
+                                        ctx['processed_sequence'])
 
     def test_buyer_amount_with_separator_grounds_plain_number(self):
         """'S$2,700' from the buyer lets the assistant save or say 2700."""
@@ -85,7 +89,8 @@ class StudioAssistantTests(unittest.TestCase):
         ctx = chat.context(self.c, {'inquiry_id':self.i})
         submission = {'revision':ctx['revision'], 'sequence':ctx['processed_sequence']}
         state = json.loads(request(self.base, 'GET', self.url+'/state')[1])
-        self.assertEqual(len(state['missing']), 10)
+        self.assertEqual(len(state['missing']), 11)
+        self.assertIn('Your email', state['missing'])
         self.assertNotIn('Videos', state['missing'])
         self.assertIn('Your budget', state['missing'])
         self.assertFalse(state['submitted'])

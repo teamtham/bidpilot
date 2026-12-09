@@ -209,8 +209,9 @@ def model_input(c, ctx, media):
     turns = ctx['turns']
     data['turns'] = turns if len(turns) <= 32 else [turns[0], *turns[-31:]]
     data['media_analysis_id'] = media
-    missing = chat.brief_missing(ctx['facts'])
-    data['brief_missing'] = [{'field': m, 'subject': chat.BRIEF_SUBJECTS.get(m.removeprefix('Confirm ').capitalize())}
+    missing = chat.send_missing(ctx)
+    data['brief_missing'] = [{'field': m, 'save_as': 'proposal_email (never a fact)'} if m.endswith('your email') or m == 'Your email' else
+                             {'field': m, 'subject': chat.BRIEF_SUBJECTS.get(m.removeprefix('Confirm ').capitalize())}
                              for m in missing]
     data['reference_contract'] = {
         'production_cues_allowed': media is not None,
