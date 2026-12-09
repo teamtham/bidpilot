@@ -210,7 +210,12 @@ def draft(conn, version, url=None):
     body = '\n\n'.join(x for x in (page.get('headline', ''), page.get('introduction', '')) if x)
     if not body.strip():
         draft_body = (version['draft_body'] or '').strip() if 'draft_body' in version.keys() else ''
-        body = 'Hi,\n\n' + (draft_body or 'Thanks for getting in touch. Your proposal from Alex Tan Productions is ready to review.') + '\n\nAlex'
+        body = draft_body or 'Thanks for getting in touch. Your proposal from Alex Tan Productions is ready to review.'
+        # Drafts can already be complete emails. Add only the missing boundary.
+        if not re.match(r'^(?:hi|hello|hey|dear)\b', body, re.IGNORECASE):
+            body = 'Hi,\n\n' + body
+        if not re.search(r'(?:^|\n)\s*alex(?:\s+tan)?[\s,.!]*$', body, re.IGNORECASE):
+            body += '\n\nAlex'
     return {'subject': subject, 'body': with_link(body, url), 'by': 'bidpilot'}
 
 

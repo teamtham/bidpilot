@@ -4,6 +4,7 @@ import json
 import os
 import unittest
 import urllib.error
+from unittest.mock import Mock
 from email.message import EmailMessage
 from unittest.mock import patch
 
@@ -17,6 +18,20 @@ class Response(io.BytesIO):
     def __exit__(self, *args): self.close()
 
 class GmailDeliveryTests(unittest.TestCase):
+    def test_fallback_preserves_existing_greeting_and_signoff(self):
+        conn = Mock()
+        conn.execute.return_value.fetchone.return_value = None
+        cases = [
+            ('Hi,\n\nThanks Juniper Cafe.\n\nAlex', 'Hi,\n\nThanks Juniper Cafe.\n\nYour proposal: [proposal link]\n\nAlex'),
+            ('Hi Mei,\n\nHere is your proposal.', 'Hi Mei,\n\nHere is your proposal.\n\nYour proposal: [proposal link]\n\nAlex'),
+            ('Here is your proposal.\n\nAlex', 'Hi,\n\nHere is your proposal.\n\nYour proposal: [proposal link]\n\nAlex'),
+            ('Here is your proposal.', 'Hi,\n\nHere is your proposal.\n\nYour proposal: [proposal link]\n\nAlex'),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                result = delivery.draft(conn, {'page_json': None, 'draft_body': source, 'deal_id': 'd', 'id': 'v'})
+                self.assertEqual(result['body'], expected)
+
     def test_submits_encoded_message_with_refreshed_token(self):
         message = EmailMessage()
         message['From'], message['To'], message['Subject'] = 'me@example.com', 'you@example.com', 'Proposal'
