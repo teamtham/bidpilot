@@ -121,6 +121,20 @@ def state(conn, version):
 
 
 LINK_LINE = '\n\nYour private proposal:\n'
+# The message shows where the client's link goes; BidPilot swaps in the real
+# private link when the owner presses Send.
+LINK_TOKEN = '[proposal link]'
+
+
+def with_link(body):
+    """Put the link line inside the message, before the sign-off."""
+    if LINK_TOKEN in body:
+        return body
+    parts = body.rstrip().split('\n\n')
+    line = 'Your proposal: ' + LINK_TOKEN
+    if len(parts) > 1 and len(parts[-1]) <= 40:
+        return '\n\n'.join(parts[:-1] + [line, parts[-1]])
+    return '\n\n'.join(parts + [line])
 
 
 def draft(conn, version):
@@ -132,11 +146,11 @@ def draft(conn, version):
         page = {}
     mail = page.get('email') if isinstance(page.get('email'), dict) else None
     if mail and mail.get('subject') and mail.get('body'):
-        return {'subject': mail['subject'], 'body': mail['body'], 'by': 'qwenwork'}
+        return {'subject': mail['subject'], 'body': with_link(mail['body']), 'by': 'qwenwork'}
     counter = conn.execute("SELECT 1 FROM proposal_versions WHERE deal_id=? AND id<>? AND status IN ('published','superseded','confirmed')", (version['deal_id'], version['id'])).fetchone()
     subject = 'Alex Tan Productions: ' + ('your revised proposal' if counter else 'your proposal')
     body = '\n\n'.join(x for x in (page.get('headline', ''), page.get('introduction', '')) if x)
-    return {'subject': subject, 'body': body, 'by': 'bidpilot'}
+    return {'subject': subject, 'body': with_link(body), 'by': 'bidpilot'}
 
 
 def owner_text(subject, body):
@@ -156,7 +170,8 @@ def queue(conn, version, token, review_digest, chosen, subject=None, body=None):
     url = base + '/p/' + token if base else '/p/' + token
     drafted = draft(conn, version)
     subject = subject or drafted['subject']
-    body = (body or drafted['body']) + LINK_LINE + url
+    body = body or drafted['body']
+    body = body.replace(LINK_TOKEN, url) if LINK_TOKEN in body else body + LINK_LINE + url
     conn.execute('INSERT INTO proposal_outbox(version_id,recipient,review_digest,option_ids_json,url,subject,body,message_id,status,error,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                  (version['id'], target['email'], review_digest, db.j(chosen), url, subject, body,
                   '<proposal-' + version['id'] + '@bidpilot>', 'queued' if config['ready'] else 'failed',

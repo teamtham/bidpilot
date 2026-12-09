@@ -54,7 +54,7 @@ h1,h2,h3,h4,p{margin:0}
 .mail-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.mail-h b{font-size:14px}.mail-h span{font-size:12px;color:var(--mute)}
 .mail label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mute)}
 .mail input{font:inherit;font-size:14px;font-weight:600;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--card)}
-.mail textarea{min-height:150px;font-size:14px;font-weight:400;color:var(--ink)}
+.step .mail textarea{min-height:250px;font-size:14px;font-weight:400;color:var(--ink)}
 .mail .mlink{font-size:13px;color:var(--mute)}.mail .mlink code{font-size:12px;background:var(--soft);padding:2px 6px;border-radius:4px}
 .qw{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:2px 6px;background:#efe9fb;color:#5b3fa6;margin-left:6px}
 .mailnote{margin-top:12px;font-size:13px;color:var(--mute);background:var(--soft);border-radius:8px;padding:10px 12px}
@@ -746,7 +746,7 @@ function emailBox(d){
  return '<div class="mail"><div class="mail-h"><b>Email to '+esc(d.client)+(e.drafted_by==='qwenwork'?'<span class="qw">Drafted by QwenWork</span>':'')+'</b><span>To '+esc(e.to)+(e.from?' · from '+esc(e.from):'')+'</span></div>'
  +'<label>Subject<input id="msubj" maxlength="150" value="'+esc(t.subject)+'"></label>'
  +'<label>Message<textarea id="draft" aria-label="Email message">'+esc(t.body)+'</textarea></label>'
- +'<p class="mlink">BidPilot adds their private proposal link at the end: <code>Your private proposal: https://…/p/…</code></p></div>'}
+ +'<p class="mlink"><code>[proposal link]</code> becomes their private proposal link when you send. If you delete it, the link is added at the end.</p></div>'}
 function mailSent(d){
  var e=mailOf(d),x=e&&e.sent;if(!x)return '';
  if(x.status==='accepted')return '<p class="mailsent">Emailed to '+esc(x.recipient)+(x.accepted_at?' on '+esc(when(x.accepted_at)):'')+': “'+esc(x.subject)+'”</p>';
@@ -759,7 +759,7 @@ function counterView(d){
  if(d.est&&d.ask)h+=gaps(d);
  h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
  h+=step(2,'Show them similar work',workRow(d));
- h+=step(3,canEmail(d)?'Check the email and send':'Check the message and send',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ h+=step(3,'Send the message',(canEmail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>'+emailBox(d))+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;

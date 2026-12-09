@@ -133,7 +133,7 @@ def prompt(c, row, client=None):
             + portfolio_rule +
             ' page.email is the short covering email Alex sends with the page link: subject under 80 characters naming the client\'s project; '
             'body 2 to 4 friendly sentences in Alex Tan Productions\' voice that thank the client by name, say the proposal is ready to review and '
-            'invite them to pick an option or ask for changes on the page, signed "Alex". No link (BidPilot adds it), no prices, dates or other numbers.' +
+            'invite them to pick an option or ask for changes on the page, then a line "Your proposal: [proposal link]" (exactly that token; BidPilot swaps in the private link), signed "Alex". No other links, no prices, dates or other numbers.' +
             ' Use number-free client-safe prose; engine option cards supply commercial terms. Do not promise booking. No tools.\n' + db.j(material))
 
 

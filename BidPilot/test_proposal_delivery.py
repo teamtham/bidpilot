@@ -169,6 +169,12 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertEqual((status, result['email_status']), (200, 'accepted'), raw)
         self.assertEqual(self.mail[0]['Subject'], 'Juniper Cafe: your launch proposal')
         self.assertEqual(self.mail[0].get_content().strip(), 'Hi Mei,\n\nHere it is.\n\nAlex\n\nYour private proposal:\n' + result['url'])
+        self.assertEqual(email['body'], 'Hi Mei, your proposal is ready. Alex\n\nYour proposal: [proposal link]')
+
+    def test_link_token_sits_inside_the_message(self):
+        self.assertEqual(delivery.with_link('Hi Mei,\n\nIt is ready.\n\nAlex'),
+                         'Hi Mei,\n\nIt is ready.\n\nYour proposal: [proposal link]\n\nAlex')
+        self.assertEqual(delivery.with_link('Hi\n\nSee [proposal link]\n\nAlex'), 'Hi\n\nSee [proposal link]\n\nAlex')
 
     def test_outbound_check_reads_the_agent_email(self):
         version = {'page_json': json.dumps({'headline': 'H', 'introduction': 'I', 'sections': [],
