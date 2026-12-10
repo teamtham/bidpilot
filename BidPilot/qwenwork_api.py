@@ -470,6 +470,12 @@ class Client:
                         # Isolate the experimental runtime from existing draft polling.
                         # Never log exception bodies: they may include private context.
                         conn.rollback()
+                else:
+                    import qwenwork_runtime
+                    try:
+                        qwenwork_runtime.tick(self, conn, portfolio_only=True)
+                    except Exception:
+                        conn.rollback()
                 rows = conn.execute("SELECT * FROM qwenwork_sessions WHERE status IN ('queued','running')").fetchall()
                 for row in rows:
                     if stop.is_set():

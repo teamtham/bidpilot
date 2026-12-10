@@ -13,12 +13,14 @@ import tempfile
 from pathlib import Path
 
 import db
+import portfolio_watch
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS portfolio_assets (
  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
  tags TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL, shared INTEGER NOT NULL,
  digest TEXT NOT NULL, UNIQUE(project_id,digest));
+CREATE TABLE IF NOT EXISTS portfolio_watch_results (asset_id TEXT PRIMARY KEY, watch_notes TEXT NOT NULL DEFAULT '[]', title_author TEXT NOT NULL DEFAULT 'alex', description_author TEXT NOT NULL DEFAULT 'alex', tags_author TEXT NOT NULL DEFAULT 'alex');
 CREATE INDEX IF NOT EXISTS portfolio_share ON portfolio_assets(shared,project_id);
 CREATE TABLE IF NOT EXISTS portfolio_search_requests (
  request_id TEXT PRIMARY KEY, version_id TEXT NOT NULL, query TEXT NOT NULL,
@@ -38,11 +40,14 @@ SAMPLES = (
 
 def seed(conn):
     for key, project, title, desc, tags in SAMPLES:
-        if conn.execute("SELECT 1 FROM portfolio_assets WHERE id=?", (key,)).fetchone():
+        existing = conn.execute("SELECT description FROM portfolio_assets WHERE id=?", (key,)).fetchone()
+        if existing:
+            if existing['description'] == "Illustrative studio sample. " + desc:
+                conn.execute("UPDATE portfolio_assets SET description=? WHERE id=?", (desc, key))
             continue
         clip = (MEDIA / (key + ".mp4")).read_bytes()
         conn.execute("INSERT INTO portfolio_assets VALUES (?,?,?,?,?,?,?,?,?)",
-                     (key, project, title, "Illustrative studio sample. " + desc, tags, "video/mp4",
+                     (key, project, title, desc, tags, "video/mp4",
                       clip, 1, hashlib.sha256(clip).hexdigest()))
 
 
@@ -241,7 +246,7 @@ def dispatch_get(h, path):
 
 
 def dispatch_post(h, path):
-    if path not in ("/api/portfolio/upload", "/api/portfolio/share"):
+    if path not in ("/api/portfolio/upload", "/api/portfolio/share", "/api/portfolio/edit", "/api/portfolio/watch"):
         return False
     if not h.owner_ok():
         h.forbidden("Owner access required")
@@ -250,7 +255,7 @@ def dispatch_post(h, path):
         if not 0 < int(h.headers.get("Content-Length", 0)) < MAX * 4//3 + 10000:
             raise ValueError("Choose a file up to 24 MB.")
         data = h.body()
-        if type(data.get("shared")) is not bool:
+        if path.endswith(("/share", "/upload")) and type(data.get("shared")) is not bool:
             raise ValueError("Choose the sharing permission.")
         if path.endswith("/share"):
             with h.conn:
@@ -258,9 +263,27 @@ def dispatch_post(h, path):
                                          (data["shared"], data["id"])).rowcount
                 if not updated:
                     raise ValueError("Unknown asset.")
+        elif path.endswith('/edit'):
+            fields = ('title', 'description', 'tags')
+            if any(not isinstance(data.get(k), str) or len(data[k]) > 1000 for k in fields):
+                raise ValueError('Invalid fields.')
+            with h.conn:
+                old = h.conn.execute('SELECT * FROM portfolio_assets WHERE id=?', (data['id'],)).fetchone()
+                if not old:
+                    raise ValueError('Unknown asset.')
+                h.conn.execute('INSERT OR IGNORE INTO portfolio_watch_results(asset_id) VALUES (?)', (data['id'],))
+                for field in fields:
+                    if data[field] != old[field] or data.get('approve') is True:
+                        h.conn.execute('UPDATE portfolio_watch_results SET '+field+'_author=? WHERE asset_id=?', ('alex', data['id']))
+                h.conn.execute('UPDATE portfolio_assets SET title=?,description=?,tags=? WHERE id=?', tuple(data[k] for k in fields) + (data['id'],))
+        elif path.endswith('/watch'):
+            asset = h.conn.execute('SELECT id,digest,mime FROM portfolio_assets WHERE id=?', (data['id'],)).fetchone()
+            if not asset or asset['mime'] != 'video/mp4':
+                raise ValueError('Unknown clip.')
+            queue_watch(h, asset['id'], asset['digest'])
         else:
             fields = ("title", "description", "tags", "project_id")
-            if any(not isinstance(data.get(k), str) or len(data[k])>1000 for k in fields) or not data["title"].strip():
+            if any(not isinstance(data.get(k), str) or len(data[k])>1000 for k in fields):
                 raise ValueError("Provide a title and project.")
             import estimating
             if data["project_id"] not in {r["project_id"] for r in estimating.get_history(h.conn)}:
@@ -276,14 +299,29 @@ def dispatch_post(h, path):
                 mime = "image/png"
             else:
                 raise ValueError("Use an MP4 video, JPEG or PNG.")
+            asset_id, digest = db.new_id(), hashlib.sha256(body).hexdigest()
             with h.conn:
                 h.conn.execute("INSERT INTO portfolio_assets VALUES (?,?,?,?,?,?,?,?,?)",
-                               (db.new_id(),data["project_id"],data["title"],data["description"],data["tags"],
-                                mime,body,data["shared"],hashlib.sha256(body).hexdigest()))
+                               (asset_id,data["project_id"],data["title"],data["description"],data["tags"],
+                                mime,body,data["shared"],digest))
+            if mime == 'video/mp4':
+                queue_watch(h, asset_id, digest)
         h.send_json({"ok": True})
     except (ValueError, TypeError, KeyError, sqlite3.IntegrityError):
         h.send_json({"ok":False, "error":"Check the project, file format, size and whether the file already exists."},400)
     return True
+
+
+def queue_watch(h, asset_id, digest):
+    import qwenwork_runtime
+    qwenwork_runtime._ensure_schema(h.conn)
+    key = 'portfolio_watch:' + db.new_id()
+    qwenwork_runtime.enqueue(h.conn, key, 'portfolio_watch', None, {'asset_id': asset_id, 'digest': digest})
+    server = getattr(h, 'server', None)
+    api = getattr(server, 'qwenwork_api', None)
+    if not api or not api.connected() or not getattr(server, 'qwenwork_worker', None):
+        with h.conn:
+            h.conn.execute("UPDATE qwenwork_work SET status='blocked',error='sign_in_required' WHERE key=?", (key,))
 
 
 FORMAT_NAMES = {"product_promo": "Product promo", "social_reel": "Social reel", "testimonial": "Testimonial",
@@ -370,7 +408,7 @@ def library_page(conn):
     options = "".join(f'<option value="{html.escape(key)}">{html.escape(label)} · {html.escape(key)}</option>' for key,label in projects)
     esc = html.escape
     cards, formats = [], {}
-    rows = conn.execute("SELECT id,project_id,title,description,mime,shared FROM portfolio_assets ORDER BY title").fetchall()
+    rows = conn.execute("SELECT a.*,COALESCE(w.title_author,'alex') AS title_author,COALESCE(w.description_author,'alex') AS description_author,COALESCE(w.tags_author,'alex') AS tags_author FROM portfolio_assets a LEFT JOIN portfolio_watch_results w ON w.asset_id=a.id ORDER BY a.title").fetchall()
     for row in rows:
         project = history.get(row["project_id"])
         fmt = (project or {}).get("format") or "other"
@@ -390,11 +428,24 @@ def library_page(conn):
                          else '<span class="st">Edit only</span>')
         chips.append('<span class="st ok">Buyers can see</span>' if row["shared"] else '<span class="st">Private</span>')
         client = f'{esc(project["client"])} · ' if project else ''
+        labels = {k: ('<small>Written by QwenWork, check it</small>' if row[k + '_author'] == 'qwenwork' else '') for k in ('title', 'description', 'tags')}
+        try:
+            job = conn.execute("SELECT status FROM qwenwork_work WHERE kind='portfolio_watch' AND json_extract(payload_json,'$.asset_id')=? ORDER BY created_at DESC LIMIT 1", (row['id'],)).fetchone()
+        except sqlite3.OperationalError:
+            job = None
+        status = ('QwenWork couldn&#39;t watch this clip. You can fill these in yourself.' if job and job['status'] == 'blocked' else 'QwenWork is watching this clip.' if job and job['status'] in ('queued', 'running', 'dispatching') else '')
+        edit = (f'<details><summary>Edit work</summary><form class="edit form" data-id="{esc(row["id"])}">'
+                f'<label class="wide">Title<input name="title" value="{esc(row["title"], quote=True)}">{labels["title"]}</label>'
+                f'<label class="wide">Description<textarea name="description">{esc(row["description"])}</textarea>{labels["description"]}</label>'
+                f'<label class="wide">Style tags<input name="tags" value="{esc(row["tags"], quote=True)}">{labels["tags"]}</label>'
+                f'<div class="wide"><button class="bbtn">Save changes</button> <button type="submit" name="approve" value="yes" class="bbtn">Approve fields</button></div></form>'
+                + (f'<button class="bbtn" data-watch="{esc(row["id"])}">Watch again</button>' if row['mime'] == 'video/mp4' else '')
+                + f'<p role="status">{status}</p></details>')
         cards.append(
             f'<article class="item" data-format="{esc(fmt)}" data-access="{"shared" if row["shared"] else "private"}">'
             f'<div class="thumb">{media}</div><div class="body"><h2>{esc(row["title"])}</h2>'
             f'<div class="chips">{"".join(chips)}</div><p class="desc">{esc(row["description"])}</p>'
-            f'<div class="foot"><span title="{client}{esc(row["project_id"])}">{client}{esc(row["project_id"])}</span>'
+            f'{edit}<div class="foot"><span title="{client}{esc(row["project_id"])}">{client}{esc(row["project_id"])}</span>'
             f'<button class="bbtn" data-id="{esc(row["id"])}" data-share="{int(not row["shared"])}">'
             f'{"Remove buyer access" if row["shared"] else "Allow buyer access"}</button></div></div></article>')
     shared = sum(1 for r in rows if r["shared"])
@@ -418,10 +469,10 @@ def library_page(conn):
             '<main class="wrap"><div class="head"><h1>Studio portfolio</h1>'
             '<p>Choose the work buyers can discover in their proposal. Private pieces stay here and are never shown to buyers.</p></div>'
             + grid +
-            '<form id="upload" class="panel"><h2>Add work</h2><div class="form">'
+            '<form id="upload" class="panel"><h2>Add work</h2><p>QwenWork watches clips and fills empty fields when connected. You can fill them in yourself.</p><div class="form">'
             '<label>Project<select name="project_id">'+options+'</select></label>'
-            '<label>Title<input name="title" required></label>'
-            '<label class="wide">Buyer-facing description<textarea name="description" required></textarea></label>'
+            '<label>Title<input name="title"></label>'
+            '<label class="wide">Buyer-facing description<textarea name="description"></textarea></label>'
             '<label>Style and subject keywords<input name="tags" placeholder="e.g. cafe, warm, launch"></label>'
             '<label>Video or image<input type="file" name="asset" required accept="video/mp4,image/jpeg,image/png"></label>'
             '<label class="check wide"><input type="checkbox" name="shared"> Allow buyers to discover this asset</label>'
@@ -436,6 +487,8 @@ async function post(action, data) {
   const result=await response.json();
   if(response.ok) location.reload(); else document.querySelector('#message').textContent=result.error;
 }
+document.querySelectorAll('.edit').forEach(form=>form.onsubmit=event=>{event.preventDefault();const data=new FormData(form);post('edit',{id:form.dataset.id,title:data.get('title'),description:data.get('description'),tags:data.get('tags'),approve:event.submitter && event.submitter.name==='approve'});});
+document.querySelectorAll('[data-watch]').forEach(button=>button.onclick=()=>post('watch',{id:button.dataset.watch}));
 document.querySelectorAll('[data-share]').forEach(button=>button.onclick=()=>post('share',{id:button.dataset.id,shared:button.dataset.share==='1'}));
 document.querySelector('#upload').onsubmit=event=>{
   event.preventDefault();

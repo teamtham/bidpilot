@@ -113,7 +113,7 @@ def scoping_prompt(c, row, client, ctx, root, payload):
     if path:
         instructions = ('A client-safe portfolio file is in QwenWork Drive at ' + path + '. Open it yourself '
                         '(qwenwork drive download) and read its assets. Choose up to 6 comparable past projects '
-                        'from its project_id values and one similar-work clip. Return comparable_ids: an array of '
+                        'from its project_id values and one similar-work clip. Compare the clip watch_notes and visual content with the buyer brief and reference clip notes. Return comparable_ids: an array of '
                         '{"id":"<project_id>","why":"one line: why it matches and how this brief differs"} and '
                         'similar_work_asset_id: one asset_id from the same file. Only IDs present in that file are '
                         'accepted; unknown IDs are dropped and recorded. The clips are creative references only.')
@@ -122,7 +122,12 @@ def scoping_prompt(c, row, client, ctx, root, payload):
     request = json.loads(json.dumps(payload['offer_request']))
     for key in ('budget_sgd', 'direct_costs_sgd'):
         request.get('offer', {}).pop(key, None)
-    material = {'offer_request': request, 'revision': ctx['revision'],
+    import portfolio_watch
+    reference_notes = [r['body'] for r in c.execute(
+        "SELECT o.body FROM reference_observations o JOIN reference_runs r ON r.id=o.run_id "
+        "JOIN reference_assets a ON a.id=r.asset_id WHERE a.inquiry_id=? AND o.kind='production_cue' ORDER BY o.start",
+        (row['inquiry_id'],)) if portfolio_watch.safe_text(c, r['body'])]
+    material = {'offer_request': request, 'revision': ctx['revision'], 'reference_notes': reference_notes,
                 'buyer_messages': [t['body'] for t in ctx['turns'] if t['sender'] == 'buyer']}
     return ((root / 'bidpilot-scoping/SKILL.md').read_text() + '\nYou are the Scoping API agent. ' + instructions +
             '\nReturn only JSON {"comparable_ids":[{"id":"...","why":"..."}],'
@@ -149,7 +154,7 @@ def prompt(c, row, client=None):
         if path:
             comparables = ('A client-safe portfolio file is in QwenWork Drive at ' + path + '. Open it yourself '
                            '(qwenwork drive download) and read its assets. Choose up to 6 comparable past projects '
-                           'from its project_id values and one similar-work clip. Return comparable_ids: an array of '
+                           'from its project_id values and one similar-work clip. Compare the clip watch_notes and visual content with the buyer brief and reference clip notes. Return comparable_ids: an array of '
                            '{"id":"<project_id>","why":"one line: why it matches and how this brief differs"} and '
                            'similar_work_asset_id: one asset_id from the same file. Only IDs present in that file are '
                            'accepted; unknown IDs are dropped and recorded. The clips are creative references only.')

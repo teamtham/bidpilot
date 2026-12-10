@@ -3258,7 +3258,7 @@ def make_server(db_path, port=0, public_origin=None, embed_origin=None,
     server.qwenwork_api = qwenwork_api.Client(qwenwork_client_id, qwenwork_redirect_uri)
     server.qwenwork_stop = threading.Event()
     server.qwenwork_worker = None
-    if qwenwork_client_id or (server.qwenwork_api.connected() and os.environ.get('BIDPILOT_QWENWORK_EVENT_RUNTIME') == '1'):
+    if qwenwork_client_id or server.qwenwork_api.connected():
         server.qwenwork_worker = threading.Thread(target=server.qwenwork_api.worker,
             args=(db_path, server.qwenwork_stop), name='qwenwork-quotes', daemon=True)
         server.qwenwork_worker.start()

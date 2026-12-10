@@ -13,6 +13,7 @@ import conversation as chat
 import db
 import qwenwork_api
 import instant_replies
+import portfolio_watch
 from qwenwork_commercial import prompt as commercial_prompt, apply as commercial_apply
 import qwenwork_commercial
 
@@ -117,13 +118,15 @@ def portfolio_manifest(c):
     import estimating
     history = {r['project_id']: r for r in estimating.get_history(c)}
     assets = []
-    for row in c.execute('SELECT id,project_id,title,description,tags,mime,digest FROM portfolio_assets WHERE shared=1 ORDER BY id'):
+    for row in c.execute("SELECT a.id,a.project_id,a.title,a.description,a.tags,a.mime,a.digest,COALESCE(w.watch_notes,'[]') AS watch_notes FROM portfolio_assets a LEFT JOIN portfolio_watch_results w ON w.asset_id=a.id WHERE a.shared=1 ORDER BY a.id"):
         project = history.get(row['project_id']) or {}
         ext = {'video/mp4': 'mp4', 'image/jpeg': 'jpg', 'image/png': 'png'}.get(row['mime'], 'bin')
         assets.append({
             'asset_id': row['id'], 'project_id': row['project_id'],
-            'title': row['title'], 'description': row['description'],
-            'style_tags': row['tags'], 'format': project.get('format'),
+            'title': row['title'] if portfolio_watch.safe_text(c, row['title']) else '',
+            'description': row['description'] if portfolio_watch.safe_text(c, row['description']) else '',
+            'style_tags': row['tags'] if portfolio_watch.safe_text(c, row['tags']) else '',
+            'watch_notes': [n['note'] for n in json.loads(row['watch_notes']) if portfolio_watch.safe_text(c, n['note'])], 'format': project.get('format'),
             'production_mode': project.get('production_mode'),
             'shoot_days': project.get('shoot_days'), 'deliverables': project.get('deliverables'),
             'caption_versions': project.get('caption_versions'),
@@ -198,6 +201,8 @@ def _reference_row(c, inquiry_id, analysis_id):
 
 
 def prompt(c, row, client=None):
+    if row['kind'] == 'portfolio_watch':
+        return portfolio_watch.prompt(c, row, client)
     if row['kind'] != 'chat':
         return commercial_prompt(c, row, client)
     payload = json.loads(row['payload_json'])
@@ -299,6 +304,8 @@ def _save_reference_observations(c, row, payload, observations):
 
 
 def apply(c, row, answer):
+    if row['kind'] == 'portfolio_watch':
+        return portfolio_watch.apply(c, row, answer)
     if row['kind'] != 'chat':
         return commercial_apply(c, row, answer)
     payload = json.loads(row['payload_json'])
@@ -414,31 +421,35 @@ def _repair_feedback(c, row, rejected_text, error):
     return db.j(feedback)
 
 
-def tick(client, c):
+def tick(client, c, portfolio_only=False):
     _ensure_schema(c)
-    discover(c)
+    if not portfolio_only:
+        discover(c)
     with c:
         # A crash during POST has an unknown remote outcome. Never blindly replay.
-        c.execute("UPDATE qwenwork_work SET status='blocked',error='dispatch_outcome_unknown',finished_at=? WHERE status='dispatching' AND due<=?", (time.time(), time.time()))
-        c.execute("UPDATE qwenwork_work SET status='blocked',error='commercial_runtime_disabled',finished_at=? WHERE kind NOT IN ('chat','brief','scoping','compose') AND status IN ('queued','running')", (time.time(),))
-    row = c.execute("SELECT w.* FROM qwenwork_work w WHERE kind IN ('chat','brief','scoping','compose') AND status IN ('queued','running') AND due<=? AND NOT EXISTS (SELECT 1 FROM qwenwork_work earlier WHERE earlier.inquiry_id=w.inquiry_id AND earlier.created_at<w.created_at AND earlier.status IN ('running','dispatching')) ORDER BY created_at LIMIT 1", (time.time(),)).fetchone()
+        c.execute("UPDATE qwenwork_work SET status='blocked',error='dispatch_outcome_unknown',finished_at=? WHERE status='dispatching' AND due<=?" + (" AND kind='portfolio_watch'" if portfolio_only else ''), (time.time(), time.time()))
+        if not portfolio_only:
+            c.execute("UPDATE qwenwork_work SET status='blocked',error='commercial_runtime_disabled',finished_at=? WHERE kind NOT IN ('chat','brief','scoping','compose','portfolio_watch') AND status IN ('queued','running')", (time.time(),))
+    kinds = "'portfolio_watch'" if portfolio_only else "'chat','brief','scoping','compose','portfolio_watch'"
+    row = c.execute("SELECT w.* FROM qwenwork_work w WHERE kind IN (" + kinds + ") AND status IN ('queued','running') AND due<=? AND NOT EXISTS (SELECT 1 FROM qwenwork_work earlier WHERE earlier.inquiry_id=w.inquiry_id AND earlier.created_at<w.created_at AND earlier.status IN ('running','dispatching')) ORDER BY created_at LIMIT 1", (time.time(),)).fetchone()
     if not row:
         return
     try:
         payload = json.loads(row['payload_json'])
-        ctx = chat.context(c, {'inquiry_id': row['inquiry_id']})
-        if row['kind'] == 'chat' and payload.get('media') and payload['revision'] != ctx['revision']:
-            # An earlier text turn may have committed since discovery; the
-            # media analysis attaches to the current brief, not that snapshot.
-            payload['revision'] = ctx['revision']
-            with c:
-                c.execute('UPDATE qwenwork_work SET payload_json=? WHERE key=?', (db.j(payload), row['key']))
-        revision = payload['revision'] if row['kind'] == 'chat' else payload['expected_revision']
-        latest = max((t['seq'] for t in ctx['turns'] if t['sender'] == 'buyer'), default=0)
-        if ctx['revision'] != revision or (row['kind'] == 'chat' and (latest != payload['sequence'] or ctx['processed_sequence'] >= payload['sequence']) and not payload.get('media')):
-            with c:
-                c.execute("UPDATE qwenwork_work SET status='stale',finished_at=? WHERE key=?", (time.time(), row['key']))
-            return
+        if row['kind'] != 'portfolio_watch':
+            ctx = chat.context(c, {'inquiry_id': row['inquiry_id']})
+            if row['kind'] == 'chat' and payload.get('media') and payload['revision'] != ctx['revision']:
+                # An earlier text turn may have committed since discovery; the
+                # media analysis attaches to the current brief, not that snapshot.
+                payload['revision'] = ctx['revision']
+                with c:
+                    c.execute('UPDATE qwenwork_work SET payload_json=? WHERE key=?', (db.j(payload), row['key']))
+            revision = payload['revision'] if row['kind'] == 'chat' else payload['expected_revision']
+            latest = max((t['seq'] for t in ctx['turns'] if t['sender'] == 'buyer'), default=0)
+            if ctx['revision'] != revision or (row['kind'] == 'chat' and (latest != payload['sequence'] or ctx['processed_sequence'] >= payload['sequence']) and not payload.get('media')):
+                with c:
+                    c.execute("UPDATE qwenwork_work SET status='stale',finished_at=? WHERE key=?", (time.time(), row['key']))
+                return
         if not row['session_id']:
             if row['kind'] == 'brief' and 'split' not in payload:
                 payload['split'] = split_enabled()
@@ -449,7 +460,7 @@ def tick(client, c):
             # Instant replies: the same brief as an earlier real run gets that
             # run's agent answer at once, checked by apply() like a live one.
             saved = (instant_replies.find(c, instant_replies.qwenwork_key(c, row))
-                     if row['kind'] != 'chat' else None)
+                     if row['kind'] not in ('chat', 'portfolio_watch') else None)
             if saved is not None:
                 try:
                     outcome = apply(c, row, saved)
@@ -481,7 +492,7 @@ def tick(client, c):
                         'Scoping' if row['kind'] == 'scoping' else
                         'Negotiator' if row['kind'] == 'compose' and payload.get('split', split_enabled()) else None)
                 response = client.api('/v1/sessions', 'POST', {'initial_prompt': {'text': text},
-                    'name': session_name(c, row['inquiry_id'], role), 'mode': 'flash', 'locale': 'en', 'timezone': 'Asia/Singapore', 'ttl_seconds': 3600})
+                    'name': ('BidPilot · Portfolio watch' if row['kind'] == 'portfolio_watch' else session_name(c, row['inquiry_id'], role)), 'mode': 'flash', 'locale': 'en', 'timezone': 'Asia/Singapore', 'ttl_seconds': 3600})
                 sid, tid = response['session_id'], response.get('first_turn_id')
                 if row['kind'] == 'chat':
                     with c:
@@ -532,7 +543,7 @@ def tick(client, c):
                 return
             raise
         # A page that arrived after the proposal was sent is still QwenWork's real answer: keep it.
-        if row['kind'] != 'chat' and not (outcome and outcome.get('blocked')):
+        if row['kind'] not in ('chat', 'portfolio_watch') and not (outcome and outcome.get('blocked')):
             instant_replies.save(c, row['kind'], instant_replies.qwenwork_key(c, row), answer)
         _finish(c, row, payload, answer, outcome)
     except (ValueError, KeyError, TypeError, OSError) as exc:

@@ -176,7 +176,8 @@ class PortfolioSyncTests(PipelineCase):
         manifest = runtime.portfolio_manifest(self.c)
         self.assertTrue(manifest['assets'])
         for key, value in self.walk(manifest):
-            self.assertNotRegex(key, self.FORBIDDEN_KEY)
+            if key != "watch_notes":
+                self.assertNotRegex(key, self.FORBIDDEN_KEY)
         blob = json.dumps(manifest)
         for name in core.other_client_names(self.c, ''):
             self.assertNotIn(name, blob)
@@ -697,7 +698,8 @@ class RuntimeSwitchTests(PipelineCase):
                  patch.object(runtime, 'sync_portfolio') as sync, \
                  patch.object(client, 'follow_once', side_effect=lambda *args: stop.set()) as follow:
                 client.worker(path, stop)
-            tick.assert_not_called()
+            tick.assert_called_once()
+            self.assertTrue(tick.call_args.kwargs['portfolio_only'])
             sync.assert_not_called()
             follow.assert_called_once()
 
