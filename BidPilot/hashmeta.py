@@ -1,5 +1,9 @@
 """Owner-authorized connection to the website drafting service."""
 import base64
+import email.message
+import shutil
+import subprocess
+import tempfile
 import hashlib
 import json
 import os
@@ -19,6 +23,38 @@ REGISTER = 'https://app.hashmeta.ai/api/mcp-oauth/register'
 
 class ConnectionError(Exception):
     pass
+
+
+def _curl_request(curl, url, body, headers):
+    """POST with the system curl (what worked from the owner's Mac). Headers,
+    including the token, go in through stdin so they never show in ps."""
+    config = ''.join('header = "%s: %s"\n' % (k, str(v).replace('\\', '').replace('"', '')) for k, v in headers.items())
+    with tempfile.NamedTemporaryFile(delete=False) as f:
+        f.write(body)
+        body_path = f.name
+    try:
+        done = subprocess.run([curl, '--disable', '--silent', '--show-error', '--proto', '=https', '--max-time', '20',
+                               '--dump-header', '-', '--config', '-', '--request', 'POST',
+                               '--data-binary', '@' + body_path, url],
+                              input=config.encode(), capture_output=True, timeout=30)
+    finally:
+        os.unlink(body_path)
+    if done.returncode:
+        raise ConnectionError('curl %d: %s' % (done.returncode, done.stderr.decode(errors='replace').strip()[:160]))
+    out = done.stdout.replace(b'\r\n', b'\n')
+    head, _, text = out.partition(b'\n\n')
+    while text.startswith(b'HTTP/'):  # 100 Continue or a proxy's CONNECT reply came first
+        head, _, text = text.partition(b'\n\n')
+    lines = head.decode(errors='replace').split('\n')
+    status = int(lines[0].split()[1])
+    message = email.message.Message()
+    for line in lines[1:]:
+        if ':' in line:
+            k, v = line.split(':', 1)
+            message[k.strip()] = v.strip()
+    if status >= 400:
+        raise urllib.error.HTTPError(url, status, text.decode(errors='replace')[:160], message, None)
+    return text, message
 
 
 def parse_response(raw, request_id):
@@ -68,6 +104,10 @@ class Client:
         raw = urllib.parse.urlencode(data).encode() if form else json.dumps(data).encode()
         headers = dict(headers or {})
         headers['Content-Type'] = 'application/x-www-form-urlencoded' if form else 'application/json'
+        headers.setdefault('User-Agent', 'BidPilot/1.0')
+        curl = shutil.which('curl')
+        if curl and os.environ.get('HASHMETA_CURL', '1') != '0':
+            return _curl_request(curl, url, raw, headers)
         req = urllib.request.Request(url, raw, headers)
         with urllib.request.urlopen(req, timeout=20) as response:
             return response.read(), response.headers
@@ -147,7 +187,7 @@ class Client:
                     return None
                 result = parse_response(raw, ident)
                 if result.get('error'):
-                    raise ConnectionError('Service session error')
+                    raise ConnectionError('Service error: ' + json.dumps(result.get('error'))[:160])
                 return result['result']
             except urllib.error.HTTPError as exc:
                 if exc.code != 401 or retry or os.environ.get('HASHMETA_API_TOKEN'):
@@ -168,7 +208,8 @@ class Client:
                         self._initialize()
                     result = self._rpc('tools/call', {'name': name, 'arguments': arguments})
                     if result.get('isError'):
-                        raise ConnectionError('Service tool failed')
+                        detail = ((result.get('content') or [{}])[0].get('text') or '')[:160]
+                        raise ConnectionError(name + ' failed: ' + detail)
                     content = result['content'][0]['text']
                     try:
                         return json.loads(content)

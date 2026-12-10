@@ -798,9 +798,9 @@ function safeExternal(url){return /^https:\/\//i.test(url||'')?esc(url):'#'}
 function finishExtras(d){var h='',c=d.raw.case_study,t=d.raw.thank_you;
  if(ST.hashmeta&&ST.hashmeta.enabled){
   if(!c)h+='<p><button class="btn sm" data-act="caseDraft"'+(ST.hashmeta.connected?'':' disabled')+'>Draft a case study</button>'+(ST.hashmeta.connected?'':' <a href="/hashmeta/connect">Connect Hashmeta</a>')+'</p>';
-  else if(c.status==='queued'||c.status==='writing')h+='<div class="stcard wait"><b>Case study: Hashmeta is writing the draft</b><span>'+esc(c.progress||'Waiting to start')+'</span></div>';
+  else if(c.status==='queued'||c.status==='writing')h+='<div class="stcard wait"><b>Case study: Hashmeta is writing the draft</b><span>'+esc(c.progress||'Waiting to start')+(c.error?'<br><small>Last try: '+esc(c.error)+'. Trying again.</small>':'')+'</span></div>';
   else if(c.status==='ready')h+='<div class="stcard ok"><b>Case study: draft ready in Hashmeta</b><span>'+esc(c.title)+'<br>Check it, then press Publish in Hashmeta</span><p><a href="'+safeExternal(c.page_url)+'" target="_blank" rel="noopener">Preview the draft</a> · <a href="'+safeExternal(c.task_url)+'" target="_blank" rel="noopener">Open in Hashmeta</a></p></div>';
-  else h+='<div class="stcard" style="background:#fff7e6"><b>Couldn’t reach Hashmeta</b><button class="btn sm" data-act="caseRetry">Try again</button></div>'}
+  else h+='<div class="stcard" style="background:#fff7e6"><b>Couldn’t reach Hashmeta</b>'+(c.error?'<span><small>'+esc(c.error)+'</small></span>':'')+'<button class="btn sm" data-act="caseRetry">Try again</button></div>'}
  if(ST.thankyou&&ST.thankyou.enabled){
   if(!t||t.status==='dismissed')h+='<p><button class="btn sm" data-act="thanksDraft">Write the thank-you email</button></p>';
   else if(t.status==='sent')h+='<p>Thank-you email sent to '+esc(t.recipient)+' from your Gmail on '+esc(when(t.sent_at))+'</p>';

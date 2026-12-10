@@ -180,11 +180,13 @@ def tick(conn, client, now=None):
                 with conn:
                     conn.execute('UPDATE case_study_drafts SET progress=?,task_url=?,attempts=0,updated_at=? WHERE deal_id=?', (progress, task.get('url') or task.get('taskUrl'), now, ident))
     except Exception as exc:
+        reason = type(exc).__name__ + ': ' + str(exc)[:160]
+        logging.warning('Case study draft for %s failed: %s', ident, reason)
         attempts = row['attempts'] + 1
         failed = attempts >= 4 or isinstance(exc, TimeoutError)
         with conn:
             conn.execute('UPDATE case_study_drafts SET status=?,error=?,attempts=?,next_attempt=?,updated_at=? WHERE deal_id=?',
-                ('failed' if failed else row['status'], 'Hashmeta is taking too long' if isinstance(exc, TimeoutError) else 'Could not reach Hashmeta', attempts, now + (60, 300, 900, 900)[min(attempts - 1, 3)], now, ident))
+                ('failed' if failed else row['status'], 'Hashmeta is taking too long' if isinstance(exc, TimeoutError) else 'Could not reach Hashmeta (' + reason + ')', attempts, now + (60, 300, 900, 900)[min(attempts - 1, 3)], now, ident))
     return True
 
 
