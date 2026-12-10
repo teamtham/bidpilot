@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 import conversation as chat
 import portfolio
+import instant_replies
 
 SKILLS = Path(__file__).resolve().parent.parent / 'bidpilot-build-guide'
 CHAT_SECTIONS = {
@@ -345,20 +346,34 @@ def respond(c, inquiry):
                           'Review the existing answers. Ask one relevant flexibility question only if unresolved, '
                           'otherwise acknowledge the constraints for Alex. Keep fact_changes empty. '
                           'Relevant constraints: ' + ', '.join(constraints or ['requested scope'])})
-        stage = 'generate'
-        answer = generate(parts)
-        diagnostic(stage, 'returned')
-        if isinstance(answer, dict) and 'portfolio_query' in answer:
-            # One bounded lookup per turn. Frame decoding and a second model call can
-            # outlast the text-only lease. Never extend a lease another caller owns.
-            with c:
-                renewed = c.execute('UPDATE gemini_chats SET lease_until=? WHERE inquiry_id=? AND lease=? AND lease_until>?',
-                                    (time.time() + 110, inquiry, lease, time.time()))
-                if not renewed.rowcount:
-                    raise ValueError('stale_lease')
-            stage = 'portfolio'
-            answer = generate(parts + portfolio_parts(c, answer))
+        def live_answer():
+            nonlocal stage
+            stage = 'generate'
+            result = generate(parts)
             diagnostic(stage, 'returned')
+            if isinstance(result, dict) and 'portfolio_query' in result:
+                # One bounded lookup per turn. Frame decoding and a second model call can
+                # outlast the text-only lease. Never extend a lease another caller owns.
+                with c:
+                    renewed = c.execute('UPDATE gemini_chats SET lease_until=? WHERE inquiry_id=? AND lease=? AND lease_until>?',
+                                        (time.time() + 110, inquiry, lease, time.time()))
+                    if not renewed.rowcount:
+                        raise ValueError('stale_lease')
+                stage = 'portfolio'
+                result = generate(parts + portfolio_parts(c, result))
+                diagnostic(stage, 'returned')
+            return result
+        # Instant replies: the same words as an earlier real run get that run's
+        # answer straight away. It is checked below exactly like a live answer.
+        replay_key = None if decline else instant_replies.chat_key(ctx['turns'], media)
+        saved = instant_replies.find(c, replay_key) if replay_key else None
+        replayed = instant_replies.chat_resolve(c, inquiry, saved, media) if saved else None
+        if isinstance(replayed, dict):
+            answer = replayed
+            diagnostic('replay', 'returned')
+        else:
+            replayed = None
+            answer = live_answer()
         # Repair contract errors with the model, never by dropping or rewriting facts.
         # Two repair rounds before the buyer is asked to retry.
         # A media update (or decline follow-up) answers no new buyer message: the
@@ -407,6 +422,12 @@ def respond(c, inquiry):
                     chat._check_buyer_text(c, inquiry, cue['body'] + ' ' + cue['uncertainty'])
                 break
             except ValueError as error:
+                if replayed is not None:
+                    # A saved answer that no longer fits: ask the live model instead.
+                    diagnostic('replay', str(error))
+                    replayed = None
+                    answer = live_answer()
+                    continue
                 if attempt == 2 or str(error) not in ('unverified_number', 'ungrounded_fact', 'invalid_fact_source', 'invalid_fact', 'invalid_reference_cue'):
                     raise
                 diagnostic(stage, str(error))
@@ -464,6 +485,10 @@ def respond(c, inquiry):
         if decline:
             args['request_id'] = 'decline:' + decline['id']
         chat.commit(c, args, gemini_lease=lease, decline_evaluation=decline['id'] if decline else None)
+        if replay_key and replayed is None:
+            portable = instant_replies.chat_portable(c, answer, media)
+            if portable is not None:
+                instant_replies.save(c, 'chat', replay_key, portable)
         with c:
             c.execute('UPDATE gemini_chats SET error=NULL WHERE inquiry_id=? AND lease=?', (inquiry,lease))
         diagnostic('status', 'complete')

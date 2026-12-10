@@ -12,6 +12,7 @@ from urllib.parse import quote
 import conversation as chat
 import db
 import qwenwork_api
+import instant_replies
 from qwenwork_commercial import prompt as commercial_prompt, apply as commercial_apply
 import qwenwork_commercial
 
@@ -445,6 +446,18 @@ def tick(client, c):
                     c.execute("UPDATE qwenwork_work SET payload_json=? WHERE key=? AND status='queued' AND json_extract(payload_json,'$.split') IS NULL", (db.j(payload), row['key']))
                 row = c.execute('SELECT * FROM qwenwork_work WHERE key=?', (row['key'],)).fetchone()
                 payload = json.loads(row['payload_json'])
+            # Instant replies: the same brief as an earlier real run gets that
+            # run's agent answer at once, checked by apply() like a live one.
+            saved = (instant_replies.find(c, instant_replies.qwenwork_key(c, row))
+                     if row['kind'] != 'chat' else None)
+            if saved is not None:
+                try:
+                    outcome = apply(c, row, saved)
+                except (ValueError, KeyError, TypeError):
+                    c.rollback()  # no longer fits: ask QwenWork live instead
+                else:
+                    _finish(c, row, payload, saved, outcome)
+                    return
             text = prompt(c, row, client)
             with c:
                 claimed = c.execute("UPDATE qwenwork_work SET status='dispatching',due=?,started_at=COALESCE(started_at,?),attempts=attempts+1 WHERE key=? AND status='queued'", (time.time()+30, time.time(), row['key'])).rowcount
@@ -518,18 +531,9 @@ def tick(client, c):
                               (response['turn_id'], time.time() + 1, row['key']))
                 return
             raise
-        if outcome and outcome.get('scoping'):
-            enqueue(c, 'scoping:' + payload['receipt_id'], 'scoping', row['inquiry_id'],
-                    {'receipt_id': payload['receipt_id'], 'inquiry_id': row['inquiry_id'], 'split': True, **outcome['scoping']})
-        if outcome and outcome.get('compose'):
-            compose_payload = {'version_id': outcome['compose'], 'expected_revision': outcome['expected_revision']}
-            if row['kind'] == 'scoping' or 'split' in payload:
-                compose_payload['split'] = bool(payload.get('split'))
-            enqueue(c, 'compose:' + outcome['compose'], 'compose', row['inquiry_id'], compose_payload)
-        with c:
-            c.execute("UPDATE qwenwork_work SET status=?,response_json=?,finished_at=? WHERE key=?", ('blocked' if outcome and outcome.get('blocked') else 'stale' if outcome and outcome.get('stale') else 'done', db.j(answer), time.time(), row['key']))
-        if not (outcome and (outcome.get('blocked') or outcome.get('stale'))):
-            print(f"QwenWork {row['kind']} job done in {max(0, time.time() - (row['started_at'] or row['created_at'])):.1f}s", flush=True)
+        if row['kind'] != 'chat' and not (outcome and (outcome.get('blocked') or outcome.get('stale'))):
+            instant_replies.save(c, row['kind'], instant_replies.qwenwork_key(c, row), answer)
+        _finish(c, row, payload, answer, outcome)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         c.rollback()
         reason = str(exc) if (str(exc).startswith('invalid_scope:') or str(exc) in ('sign_in_required', 'http_401', 'http_403', 'http_429', 'work_timeout', 'remote_turn_failed', 'reference_runtime_disabled', 'question_bank_mismatch', 'stale_revision', 'reference_duration_unavailable', 'invalid_reference_observation', 'unsafe_reference_cue', 'unverified_portfolio_selection', 'invalid_comparable_selection', 'ungrounded_fact', 'invalid_json', 'ungrounded_production_input', 'priced_revision_conflict')) else 'api_or_contract_failure'
@@ -537,3 +541,19 @@ def tick(client, c):
             c.execute("UPDATE qwenwork_work SET status='blocked',error=?,finished_at=? WHERE key=?", (reason, time.time(), row['key']))
         # Codes only (API errors carry no response bodies); helps hosted logs.
         print(f"QwenWork {row['kind']} job blocked: {reason} ({type(exc).__name__}: {str(exc)[:80]})", flush=True)
+
+
+def _finish(c, row, payload, answer, outcome):
+    """Queue the next agent and close this job."""
+    if outcome and outcome.get('scoping'):
+        enqueue(c, 'scoping:' + payload['receipt_id'], 'scoping', row['inquiry_id'],
+                {'receipt_id': payload['receipt_id'], 'inquiry_id': row['inquiry_id'], 'split': True, **outcome['scoping']})
+    if outcome and outcome.get('compose'):
+        compose_payload = {'version_id': outcome['compose'], 'expected_revision': outcome['expected_revision']}
+        if row['kind'] == 'scoping' or 'split' in payload:
+            compose_payload['split'] = bool(payload.get('split'))
+        enqueue(c, 'compose:' + outcome['compose'], 'compose', row['inquiry_id'], compose_payload)
+    with c:
+        c.execute("UPDATE qwenwork_work SET status=?,response_json=?,finished_at=? WHERE key=?", ('blocked' if outcome and outcome.get('blocked') else 'stale' if outcome and outcome.get('stale') else 'done', db.j(answer), time.time(), row['key']))
+    if not (outcome and (outcome.get('blocked') or outcome.get('stale'))):
+        print(f"QwenWork {row['kind']} job done in {max(0, time.time() - (row['started_at'] or row['created_at'])):.1f}s", flush=True)

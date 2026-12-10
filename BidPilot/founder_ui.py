@@ -23,6 +23,12 @@ h1,h2,h3,h4,p{margin:0}
 .tab[aria-current="page"]{background:var(--teal-soft);color:var(--teal);font-weight:600}
 .tab:hover{color:var(--ink)}
 .sp{flex:1}
+.irsw{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px 4px 6px;font-size:12px;font-weight:600;color:var(--mute);min-height:30px}
+.irsw i{width:26px;height:16px;border-radius:999px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.irsw i:after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.irsw[aria-checked="true"]{color:var(--teal);border-color:var(--teal)}
+.irsw[aria-checked="true"] i{background:var(--teal)}
+.irsw[aria-checked="true"] i:after{left:12px}
 .pill{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--mute);background:var(--card)}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:8px 14px;font-weight:600;min-height:36px}
 .btn:hover{border-color:var(--mute)}
@@ -310,6 +316,9 @@ async function api(path,data){
   var x=await r.json();x._status=r.status;return x}
  catch(e){return {ok:false,message:'The dashboard could not reach BidPilot. Check that it is running, then try again.'}}}
 async function refresh(){await refreshState(false)}
+function irSwitch(){var x=(ST&&ST.instant_replies)||{enabled:false,saved:{}},n=x.saved||{},on=!!x.enabled;
+ var tip='Saved from real runs: quote chat '+(n.chat||0)+', QwenWork brief '+(n.brief||0)+', QwenWork proposal '+(n.compose||0)+', change chat '+(n.change||0)+'. When on, the same words get their saved answer straight away; anything new uses the live services.';
+ return '<button class="irsw" role="switch" aria-checked="'+on+'" data-act="instant" title="'+esc(tip)+'"><i></i>Demo mode</button>'}
 var pollTimer=null,liveUpdates=true;
 async function refreshState(auto){
  if(auto&&(document.hidden||S.busy))return;
@@ -926,7 +935,7 @@ function render(){
  try{if(fid){fs=fa.selectionStart;fe=fa.selectionEnd}}catch(x){}
  document.body.classList.toggle('split',S.tab==='deals');
  var tab=function(id,t){return '<button class="tab" data-act="tab" data-tab="'+id+'"'+(S.tab===id?' aria-current="page"':'')+'>'+t+'</button>'};
- var h='<header class="top"><span class="logo"><i></i>BidPilot<small>for Alex Tan Productions</small></span><nav class="tabs" aria-label="Sections">'+tab('deals','Deals')+tab('calendar','Calendar')+tab('tools','Studio tools')+'</nav><span class="sp"></span><button class="btn sm railbtn" data-act="rail">Deals</button></header>';
+ var h='<header class="top"><span class="logo"><i></i>BidPilot<small>for Alex Tan Productions</small></span><nav class="tabs" aria-label="Sections">'+tab('deals','Deals')+tab('calendar','Calendar')+tab('tools','Studio tools')+'</nav><span class="sp"></span>'+irSwitch()+'<button class="btn sm railbtn" data-act="rail">Deals</button></header>';
  var main=S.tab==='deals'?dealView(d):S.tab==='calendar'?calView():toolsView();
  h+='<div class="shell'+(S.tab==='deals'?' split':' wide')+'">'+(S.tab==='deals'?rail():'')+main+'</div>'+sheet()+(S.toast?'<div class="toast" role="status">'+esc(S.toast)+'</div>':'');
  document.getElementById('app').innerHTML=h;window.scrollTo(0,y);
@@ -991,6 +1000,9 @@ document.addEventListener('click',async function(e){
   case 'tab':S.sub=null;if(b.dataset.tab!=='calendar')S.hi=null;go(b.dataset.tab==='deals'?'deal-'+S.deal:b.dataset.tab);break;
   case 'open':S.hi=null;go('deal-'+b.dataset.id);break;
   case 'rail':S.rail=!S.rail;render();break;
+  case 'instant':v=!(ST&&ST.instant_replies&&ST.instant_replies.enabled);r=await api('/api/instant-replies',{on:v});
+   if(r.ok){ST.instant_replies=r;render();say(v?'Demo mode on. Words from a saved run get their saved answer straight away.':'Demo mode off. Every reply comes from the live services.')}
+   else say('Could not change Demo mode. '+(r.message||r.error||''));break;
    case 'toggle':S.open[b.dataset.key]=!S.open[b.dataset.key];render();break;
   case 'more':S.more[d.id]=true;render();break;
   case 'tick':break;

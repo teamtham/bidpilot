@@ -3,6 +3,7 @@
 Owner routes require a per-launch owner session token; every state-changing
 POST (founder and client token routes) requires a same-origin request.
 """
+import instant_replies
 import argparse
 import os
 import hashlib
@@ -414,6 +415,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': True, **result}, 202)
         if estimating.dispatch_post(self, path, data):
             return
+        if path == '/api/instant-replies':
+            if not isinstance(data.get('on'), bool):
+                return self.send_json({'ok': False, 'error': 'on must be true or false'}, 400)
+            return self.send_json({'ok': True, **instant_replies.set_enabled(self.conn, data['on'])})
         if path in ('/api/calendar/hours', '/api/calendar/block', '/api/calendar/remove', '/api/calendar/release'):
             try:
                 revision = core.cap.change_calendar(self.conn, path.rsplit('/', 1)[-1], data)
@@ -2082,7 +2087,7 @@ def state(conn):
                     shoot_days=project["shoot_days"] if project else None)
     return {"badge": SAMPLE_BADGE, "capacity": panel, "deals": deals, "inbox": inbox,
             "price_list": price_list.items(conn), "promo_template": price_list.template_settings(conn),
-            "portfolio": portfolio_items}
+            "portfolio": portfolio_items, "instant_replies": instant_replies.status(conn)}
 
 
 def _has_table(conn, name):

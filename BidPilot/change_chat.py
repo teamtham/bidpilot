@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import core
+import instant_replies
 import db
 
 SCHEMA = """
@@ -286,9 +287,13 @@ def message(conn, token, text):
     turns = current["turns"] + [{"sender": "client", "text": text}]
     asked_budget = any("budget" in t["text"].lower() for t in current["turns"] if t["sender"] == "assistant")
     reply, ready = None, False
+    # Instant replies: the same words as an earlier real run reuse that run's answer.
+    replay_key = instant_replies.change_key(current["base"], turns)
+    saved = instant_replies.find(conn, replay_key)
     try:
-        answer = _gemini({"as_of": as_of.isoformat(), "approved_terms": current["base"],
-                          "draft_terms": draft, "turns": turns[-20:]})
+        answer = saved if isinstance(saved, dict) else _gemini(
+            {"as_of": as_of.isoformat(), "approved_terms": current["base"],
+             "draft_terms": draft, "turns": turns[-20:]})
         proposed = answer.get("terms") if isinstance(answer.get("terms"), dict) else {}
         cleaned = valid_terms({k: v for k, v in proposed.items() if v is not None}, as_of)
         # Deterministic reading wins where it found an explicit value.
@@ -298,6 +303,8 @@ def message(conn, token, text):
         if reply:
             changed = any(draft.get(k) != current["base"].get(k) for k in TERM_KEYS)
             ready = changed and ("send to alex" in reply.lower())
+            if not isinstance(saved, dict):
+                instant_replies.save(conn, "change", replay_key, answer)
     except (ValueError, KeyError, TypeError, IndexError, HTTPError, URLError, OSError, json.JSONDecodeError):
         draft.update(parse(text, draft, as_of))
     if not reply:
