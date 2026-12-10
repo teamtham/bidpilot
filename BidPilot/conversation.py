@@ -788,14 +788,16 @@ PRESENTER_BRIEF = """Hi, I'm Mei Lim from Juniper Cafe. We're launching a new se
 - Deadline: final files by 18 December 2026.
 - Budget: 1950 SGD."""
 
+PRESENTER_EMAIL = 'meilim.junipercafe@gmail.com'
+
 def presenter_brief():
     """The brief the owner-only Ctrl+. shortcut types on the quote chat.
     BIDPILOT_PRESENTER_BRIEF overrides it (write \\n for a new line). The proposal
-    goes to BIDPILOT_PRESENTER_EMAIL, else the studio's own sending address."""
+    goes to BIDPILOT_PRESENTER_EMAIL, else the client's own address below."""
     custom=(os.environ.get('BIDPILOT_PRESENTER_BRIEF') or '').strip()
     if custom:
         return custom.replace('\\n','\n')[:10000]
-    email=(os.environ.get('BIDPILOT_PRESENTER_EMAIL') or os.environ.get('BIDPILOT_MAIL_FROM') or '').strip()
+    email=(os.environ.get('BIDPILOT_PRESENTER_EMAIL') or PRESENTER_EMAIL).strip()
     return PRESENTER_BRIEF+('\nPlease send the proposal to '+email if email else '')
 
 def presenter_moment():
