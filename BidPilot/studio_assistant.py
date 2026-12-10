@@ -370,7 +370,7 @@ def respond(c, inquiry):
         replayed = instant_replies.chat_resolve(c, inquiry, saved, media) if saved else None
         if isinstance(replayed, dict):
             answer = replayed
-            diagnostic('replay', 'returned')
+            diagnostic('replay', 'instant')  # one log line: a saved answer was used
         else:
             replayed = None
             answer = live_answer()
