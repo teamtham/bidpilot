@@ -340,6 +340,20 @@ class Handler(BaseHTTPRequestHandler):
                 if not asset or not os.path.isfile(asset["path"]):
                     return self.not_found()
                 return conversation._binary(self, asset["path"], asset["mime"])
+            if path == "/api/backup":
+                # The whole database, for the owner to keep before a cleanup.
+                if not self.owner_ok():
+                    return self.forbidden("owner token required")
+                body = dashboard_ops.backup_bytes(self.conn)
+                stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.sqlite3")
+                self.send_header("Content-Disposition", f'attachment; filename="bidpilot-{stamp}.db"')
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/api/state":
                 if not self.owner_ok():
                     return self.forbidden("owner token required")
@@ -431,6 +445,12 @@ class Handler(BaseHTTPRequestHandler):
             self.conn.execute("BEGIN")
             try:
                 result = core.cap.booking_preview(self.conn, data["version_id"], data["option_id"])
+            except ValueError as exc:
+                return self.send_json({"ok": False, "error": str(exc)}, 400)
+            return self.send_json({"ok": True, **result})
+        if path == "/api/remove-deals":
+            try:
+                result = dashboard_ops.remove_deals(self.conn, data)
             except ValueError as exc:
                 return self.send_json({"ok": False, "error": str(exc)}, 400)
             return self.send_json({"ok": True, **result})
