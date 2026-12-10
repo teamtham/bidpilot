@@ -17,6 +17,8 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import email.utils
+import html
 from email.message import EmailMessage
 from urllib.parse import urlsplit
 
@@ -353,6 +355,24 @@ def _gmail_send(message):
         raise
 
 
+def _html_body(body, url):
+    """The same message as simple HTML: paragraphs, links that click, and the
+    proposal link as a button. Plain text alone with one bare link from a
+    new host is what spam filters expect from spam."""
+    parts = []
+    for para in re.split(r'\n\s*\n', body.strip()):
+        if url in para:
+            label = para.replace(url, '').strip().rstrip(':').strip() or 'Your proposal'
+            parts.append('<p style="margin:22px 0"><a href="' + html.escape(url) + '" style="background:#2f6b3a;color:#ffffff;'
+                         'text-decoration:none;padding:12px 20px;border-radius:6px;display:inline-block;font-weight:600">'
+                         + html.escape('View ' + label[0].lower() + label[1:] if label.lower().startswith('your') else label)
+                         + '</a><br><span style="font-size:12px;color:#777">Or open: ' + html.escape(url) + '</span></p>')
+        else:
+            parts.append('<p style="margin:0 0 14px">' + html.escape(para).replace('\n', '<br>') + '</p>')
+    return ('<!DOCTYPE html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;'
+            'color:#222;max-width:560px">' + ''.join(parts) + '</body></html>')
+
+
 def deliver_once(conn, version_id, retry=False, transport=None):
     conn.execute('BEGIN IMMEDIATE')
     try:
@@ -382,11 +402,14 @@ def deliver_once(conn, version_id, retry=False, transport=None):
         conn.rollback()
         raise
     message = EmailMessage()
-    message['From'] = os.environ['BIDPILOT_MAIL_FROM']
+    sender = os.environ['BIDPILOT_MAIL_FROM']
+    message['From'] = email.utils.formataddr((os.environ.get('BIDPILOT_MAIL_NAME', 'Alex Tan Productions'), sender))
     message['To'] = row['recipient']
     message['Subject'] = row['subject']
-    message['Message-ID'] = row['message_id']
+    # A Message-ID on the sender's own domain; "@bidpilot" reads as spam.
+    message['Message-ID'] = email.utils.make_msgid('proposal', domain=sender.rsplit('@', 1)[-1])
     message.set_content(body)
+    message.add_alternative(_html_body(body, url), subtype='html')
     status, error = 'accepted', None
     try:
         if transport:

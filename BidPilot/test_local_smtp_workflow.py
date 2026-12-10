@@ -165,7 +165,7 @@ class LocalSMTPWorkflow(workflow_helpers.ProposalDeliveryTests):
             self.assertIn(oid.encode(), buyer)
             self.assertIn(oid.encode(), preview)
         self.assertEqual(re.findall(rb'S\$[\d,.]+', preview), re.findall(rb'S\$[\d,.]+', buyer))
-        self.assertIn(result['url'], self.mail[-1].get_content())
+        self.assertIn(result['url'], self.mail[-1].get_body(('plain',)).get_content())
         self.assertEqual(self.mail[-1]['To'], 'corrected@example.com')
         self.saved_pages[label + '-preview.html'] = preview
         self.saved_pages[label + '-buyer.html'] = buyer

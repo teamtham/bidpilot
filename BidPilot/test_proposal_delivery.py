@@ -127,7 +127,7 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertEqual(result['email_status'], 'accepted')
         self.assertEqual(len(self.mail), 1)
         self.assertEqual(self.mail[0]['To'], 'corrected@example.com')
-        self.assertIn(result['url'], self.mail[0].get_content())
+        self.assertIn(result['url'], self.mail[0].get_body(('plain',)).get_content())
         buyer_status, buyer = self.http('GET', '/p/' + result['url'].split('/p/')[1])
         self.assertEqual(buyer_status, 200)
         self.assertIn(b'A warm espresso-led story', preview)
@@ -168,7 +168,7 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         result = json.loads(raw)
         self.assertEqual((status, result['email_status']), (200, 'accepted'), raw)
         self.assertEqual(self.mail[0]['Subject'], 'Juniper Cafe: your launch proposal')
-        self.assertEqual(self.mail[0].get_content().strip(), 'Hi Mei,\n\nHere it is.\n\nAlex\n\nYour private proposal:\n' + result['url'])
+        self.assertEqual(self.mail[0].get_body(('plain',)).get_content().strip(), 'Hi Mei,\n\nHere it is.\n\nAlex\n\nYour private proposal:\n' + result['url'])
         # The preview already shows the real link the client gets.
         shown = email['body'].rsplit('Your proposal: ', 1)[1]
         self.assertTrue(shown.startswith('https://proposals.example.com/p/'), shown)
@@ -303,7 +303,7 @@ class ProposalDeliveryTests(journey_helpers.Journey):
         self.assertEqual(json.loads(raw)['status'], 'accepted')
         self.assertEqual(len(self.mail), 1)
         self.assertEqual(self.c.execute('SELECT count(*) FROM proposal_outbox').fetchone()[0], 1)
-        self.assertIn(result['url'], self.mail[0].get_content())
+        self.assertIn(result['url'], self.mail[0].get_body(('plain',)).get_content())
 
 
 if __name__ == '__main__':
