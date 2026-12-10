@@ -322,7 +322,8 @@ def priced_terms(conn, version_id, base_order_id, kind, quantity, as_of, deadlin
     if estimate.get('version') == 'detailed-v1' or 'buffer_pct' not in estimate:
         raise ValueError('detailed_change_requires_explicit_estimate_and_schedule')
     buffer_pct = estimate['buffer_pct']
-    source = _frozen if _frozen is not None else core.seed_data()
+    import rate_card
+    source = _frozen if _frozen is not None else rate_card.apply(conn, core.seed_data())
     seed = {k: source[k] for k in ('effort_rules', 'rate_card', 'business_rules')}
     effort = {r['rule']: r['hours'] for r in seed['effort_rules']}
     prices = {r['item']: float(r['price_sgd']) for r in seed['rate_card']}

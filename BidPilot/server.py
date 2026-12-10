@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import core
 import deal_logic
 import price_list
+import rate_card
 import finished_jobs
 import dashboard_ops
 import change_chat
@@ -502,8 +503,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": str(exc)}, 400)
             return self.send_json({"ok": True, "eval_id": eval_id, "version_id": version_id})
 
-        if path in ("/api/price-list", "/api/price-list-estimate", "/api/send-question"):
+        if path in ("/api/price-list", "/api/price-list-estimate", "/api/send-question", "/api/rate-card"):
             try:
+                if path == "/api/rate-card":
+                    return self.send_json({"ok": True, "rate_card": rate_card.save(self.conn, data)})
                 if path == "/api/price-list":
                     saved = price_list.save(self.conn, data)
                     template = (price_list.save_template_settings(self.conn, data["template"])
@@ -2121,7 +2124,7 @@ def state(conn):
                     deliverables=project["deliverables"] if project else None,
                     shoot_days=project["shoot_days"] if project else None)
     return {"badge": SAMPLE_BADGE, "capacity": panel, "deals": deals, "inbox": inbox,
-            "price_list": price_list.items(conn), "promo_template": price_list.template_settings(conn),
+            "price_list": price_list.items(conn), "rate_card": rate_card.view(conn), "promo_template": price_list.template_settings(conn),
             "portfolio": portfolio_items, "instant_replies": instant_replies.status(conn)}
 
 

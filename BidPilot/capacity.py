@@ -54,7 +54,8 @@ def baseline_weeks(data):
 
 def calendar_data(conn, data=None):
     """Apply owner calendar settings to a copy of the immutable seed data."""
-    out = copy.deepcopy(data or _seed())
+    import rate_card
+    out = rate_card.apply(conn, copy.deepcopy(data or _seed()))
     setting = conn.execute('SELECT working_hours FROM calendar_settings WHERE id=1').fetchone()
     blocks = {row['week_ending']: row['hours'] for row in conn.execute(
         'SELECT week_ending, SUM(hours) AS hours FROM calendar_blocks GROUP BY week_ending')}
