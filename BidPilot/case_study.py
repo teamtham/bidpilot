@@ -144,7 +144,7 @@ def tick(conn, client, now=None):
             step2 = "Add a card linking to /%s titled '%s' with a one-line summary, in the same style as the existing card for /case-studies/a-cafe-launch. Change nothing else." % (slug, title)
             payload = {'projectId': project, 'subject': title, 'request': 'Create a draft case study and update the list.',
                 'steps': [{'type': 'page', 'title': title, 'prompt': prompt, 'slug': slug, 'devMode': 'multi_role'},
-                          {'type': 'page', 'title': 'Update Case studies list', 'prompt': step2, 'pageId': 5, 'devMode': 'default'}]}
+                          {'type': 'page', 'title': 'Update Case studies list', 'prompt': step2, 'pageId': 5, 'slug': 'case-studies', 'devMode': 'default'}]}
             # Validate the entire outbound payload, not just individual facts.
             content = json.dumps(payload, ensure_ascii=False)
             if UNSAFE.search(content) or any(re.search(r'(?<!\d)' + re.escape(p) + r'(?!\d)', content) for p in prices):
