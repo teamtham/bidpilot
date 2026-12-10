@@ -885,10 +885,22 @@ function toolsView(){
  if(S.sub==='portfolio')return portfolioView();
  if(S.sub==='demo')return demoView();
  if(S.sub==='log')return logView();
+ if(S.sub==='remove')return removeView();
  var G=[['Your work',[['portfolio','grid','Portfolio library','The work you show clients. Filter by format, see what buyers can view.','Restyled'],['rates','tag','Production estimates','Your price list: hours and price for each kind of work. Custom jobs are built from it.','Restyled']]],
   ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged']]],
-  ['System',[['log','list','Run log','Every agent step with the latest first, for when you need the detail.','New']]]];
+  ['System',[['log','list','Run log','Every agent step with the latest first, for when you need the detail.','New'],['remove','list','Remove deals','Pick any deals and delete them for good, several at once.','New']]]];
  return '<div class="main"><div class="head"><div><h1>Studio tools</h1><p class="meta">Everything that is not a deal or the calendar.</p></div></div>'+G.map(function(g){return '<section class="tgroup"><h2>'+g[0]+'</h2><div class="tgrid">'+g[1].map(function(t){return '<button class="tool" data-act="tool" data-tool="'+t[0]+'"><span class="ico">'+IC[t[1]]+'</span><b>'+t[2]+'</b><span class="ds">'+t[3]+'</span><span class="ft"><span class="chip'+(t[4]==='Unchanged'?'':' info')+'">'+t[4]+'</span><span class="go">Open ›</span></span></button>'}).join('')+'</div></section>'}).join('')+'</div>'}
+function removeView(){
+ var R=S.rm||(S.rm={ids:{},confirm:false}),ds=(ST.deals||[]).slice().sort(function(a,b){return (b.created_at||0)-(a.created_at||0)});
+ Object.keys(R.ids).forEach(function(k){if(!ds.some(function(d){return d.deal_id===k}))delete R.ids[k]});
+ var n=Object.keys(R.ids).length,all=ds.length&&n===ds.length;
+ var rows=ds.map(function(d){var when=d.created_at?new Date(d.created_at*1000).toLocaleString('en-SG',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
+  return '<tr><td><input type="checkbox" data-act="rmTick" data-id="'+esc(d.deal_id)+'"'+(R.ids[d.deal_id]?' checked':'')+' aria-label="Select '+esc(d.client||'deal')+'"></td><th scope="row" style="color:var(--ink)">'+esc(d.client||'Unnamed deal')+'</th><td>'+esc(d.phase_label||d.status||'')+'</td><td>'+esc(when)+'</td></tr>'}).join('');
+ var act=R.confirm?'<div class="row" style="align-items:center;gap:10px"><b>Remove '+n+' deal'+(n===1?'':'s')+' for good?</b><button class="btn sm danger" data-act="rmGo">Yes, remove</button><button class="btn sm" data-act="rmCancel">Cancel</button></div>'
+  :'<div class="row"><button class="btn danger" data-act="rmAsk"'+(n?'':' disabled')+'>Remove selected ('+n+')</button></div>';
+ return '<div class="main">'+crumb('Remove deals')+'<div class="head"><div><h1>Remove deals</h1><p class="meta">Each removed deal goes with its proposals, chats and calendar hours. This can\'t be undone.</p></div><button class="btn sm" data-act="rmBackup">Download a backup first</button></div>'
+  +(ds.length?'<section class="panel tw"><table><thead><tr><th><input type="checkbox" data-act="rmAll"'+(all?' checked':'')+' aria-label="Select all deals"></th><th>Client</th><th>Stage</th><th>Added</th></tr></thead><tbody>'+rows+'</tbody></table>'+act+'</section>'
+  :'<section class="panel"><p>No deals to remove.</p></section>')+'</div>'}
 function crumb(t){return '<div class="crumb"><button class="link" data-act="tab" data-tab="tools">Studio tools</button> › '+t+'</div>'}
 function ratesView(){
  var rows=(ST.price_list||[]).map(function(r){return '<tr><th scope="row" style="color:var(--ink)">'+esc(r.name)+'<div class="note" style="font-weight:400">'+esc(r.unit)+'</div></th><td class="n"><input class="qty" id="rh-'+r.id+'" type="number" min="0" step="0.5" value="'+r.hours+'" aria-label="Hours for '+esc(r.name)+'"></td><td class="n"><input class="qty" id="rp-'+r.id+'" type="number" min="0" step="10" value="'+r.price_sgd+'" aria-label="Price for '+esc(r.name)+'"></td></tr>'}).join('');
@@ -949,6 +961,7 @@ function parse(){var h=location.hash.slice(1);
  if(h==='price-list'){S.tab='tools';S.sub='rates'}
  else if(h==='portfolio-library'){S.tab='tools';S.sub='portfolio'}
  else if(h==='demo-tools'){S.tab='tools';S.sub='demo'}
+ else if(h==='remove-deals'){S.tab='tools';S.sub='remove'}
  else if(h==='run-log'){S.tab='tools';S.sub='log'}
  else if(h==='calendar'||h==='tools'){S.tab=h;S.sub=null}
  else{S.tab='deals';if(h.indexOf('deal-')===0)S.deal=h.slice(5)}
@@ -1000,6 +1013,15 @@ document.addEventListener('click',async function(e){
   case 'tab':S.sub=null;if(b.dataset.tab!=='calendar')S.hi=null;go(b.dataset.tab==='deals'?'deal-'+S.deal:b.dataset.tab);break;
   case 'open':S.hi=null;go('deal-'+b.dataset.id);break;
   case 'rail':S.rail=!S.rail;render();break;
+  case 'rmAsk':if(S.rm&&Object.keys(S.rm.ids).length){S.rm.confirm=true;render()}break;
+  case 'rmCancel':if(S.rm){S.rm.confirm=false;render()}break;
+  case 'rmGo':v=Object.keys((S.rm&&S.rm.ids)||{});if(!v.length)break;S.busy=true;
+   r=await api('/api/remove-deals',{deal_ids:v,confirm:'REMOVE DEALS'});S.busy=false;
+   if(r.ok){S.rm={ids:{},confirm:false};if(v.indexOf(S.deal)>=0)S.deal=null;await refreshState(false);say('Removed '+v.length+' deal'+(v.length===1?'':'s')+'.')}
+   else{S.rm.confirm=false;render();say('Nothing was removed. '+(r.message||r.error||''))}break;
+  case 'rmBackup':try{var bk=await fetch('/api/backup',{headers:{'X-Owner-Token':OWNER}});if(!bk.ok)throw 0;var bl=await bk.blob(),u=URL.createObjectURL(bl),ln=document.createElement('a');
+   ln.href=u;ln.download=((bk.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)||[0,'bidpilot-backup.db'])[1];document.body.appendChild(ln);ln.click();ln.remove();setTimeout(function(){URL.revokeObjectURL(u)},5000)}
+   catch(e){say('Could not download the backup. Try again.')}break;
   case 'instant':v=!(ST&&ST.instant_replies&&ST.instant_replies.enabled);r=await api('/api/instant-replies',{on:v});
    if(r.ok){ST.instant_replies=r;render();say(v?'Demo mode on. Words from a saved run get their saved answer straight away.':'Demo mode off. Every reply comes from the live services.')}
    else say('Could not change Demo mode. '+(r.message||r.error||''));break;
@@ -1030,7 +1052,7 @@ document.addEventListener('click',async function(e){
   case 'page':window.open(d.v.client_url,'_blank','noopener');break;
   case 'confirmBooking':S.busy=true;r=await api('/api/confirm-booking',{version_id:d.v.version_id});S.busy=false;await refreshState(false);say(r.ok?'Booking confirmed. The hours are set aside on your calendar.'+rerunNote(r):(r.message||'Confirm was refused.'));break;
   case 'rates':go('price-list');break;
-  case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');break;
+  case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');break;
   case 'pf':S.pf=b.dataset.f;render();break;
   case 'addWork':location.href='/portfolio';break;
   case 'play':window.open('/portfolio/media/'+encodeURIComponent(b.dataset.id),'_blank','noopener');break;
@@ -1058,7 +1080,9 @@ document.addEventListener('click',async function(e){
   case 'resetSample':var rs=document.getElementById('reset-status');r=await api('/api/reset-sample',{confirm:document.getElementById('reset-confirm').value,request_id:crypto.randomUUID()});rs.textContent=r.ok?'Sample data reset.':'Reset refused. '+(r.message||r.error||'');refresh();break;
  }
 });
-document.addEventListener('change',function(e){var b=e.target.closest('[data-act="tick"]');if(b){var d=cur(),t=tickset(d);t[b.dataset.opt]=b.checked;delete S.check[d.id];render()}});
+document.addEventListener('change',function(e){var rm=e.target.closest('[data-act="rmTick"],[data-act="rmAll"]');if(rm){S.rm=S.rm||{ids:{},confirm:false};S.rm.confirm=false;
+ if(rm.dataset.act==='rmAll'){S.rm.ids={};if(rm.checked)(ST.deals||[]).forEach(function(d){S.rm.ids[d.deal_id]=true})}else if(rm.checked)S.rm.ids[rm.dataset.id]=true;else delete S.rm.ids[rm.dataset.id];render();return}
+var b=e.target.closest('[data-act="tick"]');if(b){var d=cur(),t=tickset(d);t[b.dataset.opt]=b.checked;delete S.check[d.id];render()}});
 document.addEventListener('input',function(e){
  if(e.target.id==='mto'){var dt=cur();S.mail[dt.id]=S.mail[dt.id]||{};S.mail[dt.id].to=e.target.value;var cp=document.getElementById('checkpanel');if(cp)cp.innerHTML=checks(dt)}
  if(e.target.id==='msubj'){var dm=cur();S.mail[dm.id]=S.mail[dm.id]||{};S.mail[dm.id].subject=e.target.value}
