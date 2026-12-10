@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import core
 import deal_logic
 import price_list
+import finished_jobs
 import dashboard_ops
 import change_chat
 import commerce
@@ -448,6 +449,12 @@ class Handler(BaseHTTPRequestHandler):
             # Estimates follow the calendar: re-run the ones this change affects.
             return self.send_json({'ok': True, 'revision': revision,
                                    'rerun': refresh_stale_estimates(self.conn)})
+        if path == "/api/mark-finished":
+            try:
+                result = finished_jobs.mark_finished(self.conn, data)
+            except (ValueError, TypeError) as exc:
+                return self.send_json({"ok": False, "message": str(exc)}, 400)
+            return self.send_json({"ok": True, "finished": result})
         if path == "/api/capacity-preview":
             self.conn.execute("BEGIN")
             try:
@@ -2100,7 +2107,8 @@ def state(conn):
                       "agent_outputs_total": len(agent_outputs),
                       "messages": messages, "approvals": approvals,
                       "queued_clarifications": queued, "needs_information": needs_info,
-                      "similar_work": similar_work(conn, deal, versions)})
+                      "similar_work": similar_work(conn, deal, versions),
+                      "finished": finished_jobs.summary(conn, deal["id"]) if deal_phase == "booked" else None})
     inbox = [{"source_id": r["source_id"], "fields": db.uj(r["fields_json"]),
               "received_at": r["received_at"], "claimed": bool(r["deal_id"])}
              for r in conn.execute("SELECT i.*, d.id AS deal_id FROM inbox i LEFT JOIN deals d ON d.source=i.source AND d.source_id=i.source_id ORDER BY i.received_at DESC").fetchall()]

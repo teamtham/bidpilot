@@ -785,6 +785,17 @@ function offeredCards(d,only){
   +o.desc.split(', ').map(function(t){return '<span class="opt-pt"><span aria-hidden="true">•</span><span>'+esc(t)+'</span></span>'}).join('')+'</div>'}).join('')+'</div>'}
 function linkRow(d){var url=d.v&&d.v.client_url?location.origin+d.v.client_url:'';
  return url?'<code class="plink">'+esc(url)+'</code><div class="row" style="margin-top:0"><button class="btn" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<p class="note">The link was created before links were stored. Reissue it from History if you need it.</p>'}
+function finishedStep(d){
+ var f=d.raw&&d.raw.finished;
+ if(f){var t='It took '+n1(f.actual_hours)+' h and finished on '+lab(f.end)+'.';
+  var body=f.learns?'<p>Added to your past jobs. It took <b>'+n1(f.hours_per_video)+' h a video</b> to edit'+(f.typical_before!=null?', against '+n1(f.typical_before)+' h on your other similar jobs':'')+'. It\u2019s now one of your <b>'+f.similar_jobs+' past jobs like this</b>, and the typical edit is '+n1(f.typical_now)+' h a video.</p><p class="note">Every similar brief that arrives after '+lab(f.end)+' uses this job automatically, on top of the jobs QwenWork picks. More similar jobs also means a smaller safety margin.</p>'
+   :'<p class="note">Saved. This job isn’t a standard promo or reel, so it won’t change automatic estimates.</p>';
+  return step('✓','Finished',  '<p>'+t+'</p>'+body)}
+ var today=new Date(),iso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+ return step(2,'Mark it finished','<p class="note">When the job is done, enter the hours it really took. BidPilot adds it to your past jobs, so the next similar brief is estimated from what actually happened.</p>'
+  +'<div class="row" style="margin-top:0;align-items:flex-end;gap:12px;flex-wrap:wrap"><label class="field">Hours it took<input id="fin-h" type="number" min="0.5" step="0.5"'+(d.est&&d.est.need?' placeholder="Planned '+n1(d.est.need)+' h"':'')+'></label>'
+  +'<label class="field">Finished on<input id="fin-d" type="date" max="'+iso+'" value="'+iso+'"></label>'
+  +'<button class="btn pri" data-act="markFinished"'+(S.busy?' disabled':'')+'>Mark finished</button></div>')}
 function statusCard(kind,title,text,extra){return '<section class="stcard '+kind+'"><b>'+title+'</b><span>'+text+'</span>'+(extra||'')+'</section>'}
 function holdPreview(d){
  var ph=d.v&&d.v.pending_hold;
@@ -820,6 +831,7 @@ function dealView(d){
  if(d.phase==='booked')return h
   +statusCard('ok','Booked','You confirmed this on '+esc(approvalAt(d,'confirm_booking'))+'. The hours are set aside on your calendar.','<div class="row" style="margin-top:2px"><button class="btn" data-act="tab" data-tab="calendar">Open on the calendar</button><button class="btn danger" data-act="askRelease" data-id="'+d.id+'">Remove from calendar</button></div>'+releaseConfirm(d.id))
   +(picked?step(1,'What they booked',offeredCards(d,true)).replace('<i aria-hidden="true">1</i>','<i aria-hidden="true">✓</i>'):'')
+  +finishedStep(d)
   +coll('plink','Proposal link',linkRow(d))+tail;
  if(d.phase==='removed')return h+statusCard('closed','Removed from your calendar','You removed this job on '+esc(removedAt(d))+'. Its hours are free again. '+esc(d.client)+' wasn’t told, so let them know yourself.')+tail;
  return h+(d.est&&d.ask?gaps(d).replace('panel gapcard','panel gapcard dim'):'')
@@ -1050,6 +1062,8 @@ document.addEventListener('click',async function(e){
   case 'doReject':S.busy=true;r=await api('/api/reject',{version_id:d.v.version_id});S.busy=false;S.confirm=null;await refreshState(false);topPane();say(r.ok?'Rejected. Nothing was sent to the client.':(r.message||'Reject was refused.'));break;
   case 'copy':v=location.origin+d.v.client_url;try{navigator.clipboard.writeText(v).then(function(){say('Link copied.')},function(){say('Copy blocked here. Select the link above.')})}catch(x){say('Copy blocked here. Select the link above.')}break;
   case 'page':window.open(d.v.client_url,'_blank','noopener');break;
+  case 'markFinished':v=parseFloat(document.getElementById('fin-h').value);if(!(v>0)){say('Enter the hours it took.');break}
+   S.busy=true;r=await api('/api/mark-finished',{deal_id:d.id,actual_hours:v,end:document.getElementById('fin-d').value});S.busy=false;await refreshState(false);say(r.ok?'Marked finished and added to your past jobs.':(r.message||'Not saved.'));break;
   case 'confirmBooking':S.busy=true;r=await api('/api/confirm-booking',{version_id:d.v.version_id});S.busy=false;await refreshState(false);say(r.ok?'Booking confirmed. The hours are set aside on your calendar.'+rerunNote(r):(r.message||'Confirm was refused.'));break;
   case 'rates':go('price-list');break;
   case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');
