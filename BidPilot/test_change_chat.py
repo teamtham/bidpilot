@@ -57,7 +57,7 @@ class ChangeChatTests(unittest.TestCase):
         self.assertNotIn("ctrlKey", client)
         _, owner = self.get(f["url"], token=True)
         self.assertIn("ctrlKey", owner)
-        self.assertIn("Can you add 6 more videos, so 9 in total? Same date, max budget S$4,300, no captions.", owner)
+        self.assertIn("Can you add 6 more videos, so 9 in total? Same date, max budget S$4,300, no captions for the whole project.", owner)
         with patch.dict(os.environ, {"BIDPILOT_PRESENTER_CHANGE": "Could we add a third video? </script> S$2,500 is fine."}):
             _, custom = self.get(f["url"], token=True)
         self.assertIn("S$2,500 is fine", custom)

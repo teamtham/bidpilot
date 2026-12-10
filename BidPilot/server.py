@@ -1076,7 +1076,7 @@ def presenter_change_text(conn, version):
         count = 0
     total = max(count, 2) + 6
     return ('Can you add 6 more videos, so ' + str(total) + ' in total? Same date, max budget S$'
-            + format(int(round(total * 475, -2)), ',') + ', no captions.')
+            + format(int(round(total * 475, -2)), ',') + ', no captions for the whole project.')
 
 
 def with_presenter_shortcut(conn, version, page):
