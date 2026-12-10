@@ -29,6 +29,17 @@ RULE_ITEMS = (
     ("buffer_pct_1to2_comparables", "Time buffer, 1 to 2 similar past jobs (%)", "Added to the hours", 100),
     ("buffer_pct_no_comparables", "Time buffer, no similar past jobs (%)", "Added to the hours", 100),
 )
+EFFORT_ITEMS = (
+    ("baseline_hours_per_promo_video", "Editing per video", "Used until you have similar past jobs; then learned from them"),
+    ("fixed_one_shoot_day", "Planning plus one shoot day", "Once per job with a shoot"),
+    ("fixed_edit_only", "Planning, edit-only job", "Once per job, client supplies footage"),
+    ("fixed_extra_shoot_day", "Each extra shoot day", "Per shoot day beyond the first"),
+    ("caption_per_version", "Captioned version", "Per captioned version"),
+    ("extra_revision_round", "Extra revision round", "Per round beyond the included ones"),
+    ("extra_location", "Extra location", "Per location beyond the first"),
+    ("light_motion_per_video", "Light motion graphics", "Per video"),
+    ("full_script", "Full script", "Once per job"),
+)
 _LIMIT = dict((k, top) for k, _, _, top in RULE_ITEMS)
 _SQL = ("CREATE TABLE IF NOT EXISTS rate_card_settings (kind TEXT NOT NULL, key TEXT NOT NULL,"
         " value REAL NOT NULL, updated_at REAL, PRIMARY KEY (kind, key))")
@@ -56,6 +67,9 @@ def apply(conn, data):
     for row in out.get("rate_card", []):
         if ("rate", row["item"]) in saved:
             row["price_sgd"] = str(_fmt(saved[("rate", row["item"])]))
+    for row in out.get("effort_rules", []):
+        if ("effort", row["rule"]) in saved and row["hours"] != "manual":
+            row["hours"] = str(_fmt(saved[("effort", row["rule"])]))
     for row in out.get("business_rules", []):
         if ("rule", row["key"]) in saved:
             row["value"] = str(_fmt(saved[("rule", row["key"])]))
@@ -106,11 +120,15 @@ def view(conn):
     now_rates = {r["item"]: float(r["price_sgd"]) for r in data["rate_card"]}
     base_rules = {r["key"]: float(r["value"]) for r in base["business_rules"]}
     now_rules = {r["key"]: float(r["value"]) for r in data["business_rules"]}
+    base_effort = core.engine.numeric_table(base["effort_rules"], "rule", "hours")
+    now_effort = core.engine.numeric_table(data["effort_rules"], "rule", "hours")
     return {
         "rates": [{"id": k, "name": n, "unit": u, "price_sgd": _fmt(now_rates[k]),
                    "default_sgd": _fmt(base_rates[k])} for k, n, u in RATE_ITEMS if k in now_rates],
         "rules": [{"id": k, "name": n, "unit": u, "value": _fmt(now_rules[k]), "default": _fmt(base_rules[k])}
                   for k, n, u, _ in RULE_ITEMS if k in now_rules],
+        "hours": [{"id": k, "name": n, "unit": u, "value": _fmt(now_effort[k]), "default": _fmt(base_effort[k])}
+                  for k, n, u in EFFORT_ITEMS if k in now_effort],
         "learned_video": learned_video_price(conn, data),
         "customised": bool(saved),
     }
@@ -124,16 +142,23 @@ def _number(value, label, upper):
 
 
 def save(conn, data):
-    """Owner-only. Store rate card prices and rules; new estimates use them."""
-    rates, rules = data.get("rates"), data.get("rules")
-    if not isinstance(rates, dict) or not isinstance(rules, dict):
+    """Owner-only. Store rate card prices, starting hours and rules; new estimates use them."""
+    rates, rules, hours = data.get("rates"), data.get("rules"), data.get("hours", {})
+    if not isinstance(rates, dict) or not isinstance(rules, dict) or not isinstance(hours, dict):
         raise ValueError("Nothing to save.")
+    if set(hours) - {k for k, _, _ in EFFORT_ITEMS}:
+        raise ValueError("Unknown rate card line.")
     known_rates = {k for k, _, _ in RATE_ITEMS}
     if set(rates) - known_rates or set(rules) - set(_LIMIT):
         raise ValueError("Unknown rate card line.")
     rows = []
     for key, value in rates.items():
         rows.append(("rate", key, _number(value, "a price", 100000)))
+    for key, value in hours.items():
+        number = _number(value, "hours", 200)
+        if key == "baseline_hours_per_promo_video" and number <= 0:
+            raise ValueError("Enter editing hours per video above 0.")
+        rows.append(("effort", key, number))
     for key, value in rules.items():
         top = _LIMIT[key]
         number = _number(value, "a value", top)

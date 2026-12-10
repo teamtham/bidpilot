@@ -898,7 +898,7 @@ function toolsView(){
  if(S.sub==='demo')return demoView();
  if(S.sub==='log')return logView();
  if(S.sub==='remove')return removeView();
- var G=[['Your work',[['portfolio','grid','Portfolio library','The work you show clients. Filter by format, see what buyers can view.','Restyled'],['rates','tag','Production estimates','Your rate card and pricing rules. Every brief is priced from them.','Restyled']]],
+ var G=[['Your work',[['portfolio','grid','Portfolio library','The work you show clients. Filter by format, see what buyers can view.','Restyled'],['rates','tag','Production estimates','Your rate card, starting hours and pricing rules. Every brief is priced from them.','Restyled']]],
   ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged'],['seedmei','doc','Add Juniper Cafe deal','Mei Lim\'s brief from your last full Ctrl+. run, priced today and ready for review.','New']]],
   ['System',[['log','list','Run log','Every agent step with the latest first, for when you need the detail.','New'],['remove','list','Remove deals','Pick any deals and delete them for good, several at once.','New']]]];
  return '<div class="main"><div class="head"><div><h1>Studio tools</h1><p class="meta">Everything that is not a deal or the calendar.</p></div></div>'+G.map(function(g){return '<section class="tgroup"><h2>'+g[0]+'</h2><div class="tgrid">'+g[1].map(function(t){return '<button class="tool" data-act="tool" data-tool="'+t[0]+'"><span class="ico">'+IC[t[1]]+'</span><b>'+t[2]+'</b><span class="ds">'+t[3]+'</span><span class="ft"><span class="chip'+(t[4]==='Unchanged'?'':' info')+'">'+t[4]+'</span><span class="go">Open ›</span></span></button>'}).join('')+'</div></section>'}).join('')+'</div>'}
@@ -919,9 +919,11 @@ function ratesView(){
  function line(kind,r,val,step){return '<tr><th scope="row" style="color:var(--ink)">'+esc(r.name)+'<div class="note" style="font-weight:400">'+esc(r.unit)+'</div></th><td class="n"><input class="qty" id="'+kind+'-'+r.id+'" type="number" min="0" step="'+step+'" value="'+val+'" aria-label="'+esc(r.name)+'"></td></tr>'}
  var rates=C.rates.map(function(r){return line('rc',r,r.price_sgd,10)}).join('');
  var rules=C.rules.map(function(r){return line('rr',r,r.value,1)}).join('');
+ var hrs=(C.hours||[]).map(function(r){return line('rh',r,r.value,0.5)}).join('');
  var learned=L?'<p class="note" style="margin-top:10px">Your past jobs currently put a finished promo video at <b>S$'+esc(String(Math.round(L.price_sgd)))+'</b> (from '+L.jobs+' similar jobs). That learned price is used for standard promos; the S$ per video above is the starting price for a creator with no past jobs yet.</p>':'<p class="note" style="margin-top:10px">No similar past jobs yet, so the per-video price above is used as it is. As jobs are marked finished, BidPilot learns your real price from them.</p>';
- return '<div class="main"><div class="head"><div><h1>Production estimates</h1><p class="meta">Your rate card. BidPilot prices every brief from these prices, your past jobs and your calendar.</p></div><button class="btn sm" data-act="tab" data-tab="tools">Back to Studio tools</button></div>'
+ return '<div class="main"><div class="head"><div><h1>Production estimates</h1><p class="meta">Your rate card and starting hours. BidPilot prices every brief from these, your past jobs and your calendar.</p></div><button class="btn sm" data-act="tab" data-tab="tools">Back to Studio tools</button></div>'
  +'<section class="panel tw"><h3><span>Rate card</span></h3><table><thead><tr><th>Item</th><th class="n">Price (S$)</th></tr></thead><tbody>'+rates+'</tbody></table>'+learned
+ +'<h3 style="margin-top:18px"><span>Starting hours</span></h3><p class="note">How long each part takes before BidPilot has your own past jobs to learn from.</p><table><thead><tr><th>Work</th><th class="n">Hours</th></tr></thead><tbody>'+hrs+'</tbody></table>'
  +'<h3 style="margin-top:18px"><span>Pricing rules</span></h3><table><thead><tr><th>Rule</th><th class="n">Value</th></tr></thead><tbody>'+rules+'</tbody></table>'
  +'<p class="note" style="margin-top:10px">Working hours per week are set on the Calendar. Jobs with custom animation or interviews still ask for your own estimate.</p>'
  +'<div class="row"><button class="btn pri" data-act="saveRates">Save rate card</button></div><p class="note" style="margin-top:8px">Changes apply to new estimates. Proposals you have already sent keep their price.</p></section></div>'}
@@ -1073,7 +1075,8 @@ document.addEventListener('click',async function(e){
   case 'saveRates':var C=ST.rate_card||{rates:[],rules:[]},rr={},ru={};
    C.rates.forEach(function(x){rr[x.id]=parseFloat(document.getElementById('rc-'+x.id).value)});
    C.rules.forEach(function(x){ru[x.id]=parseFloat(document.getElementById('rr-'+x.id).value)});
-   r=await api('/api/rate-card',{rates:rr,rules:ru});await refreshState(false);
+   var rh={};(C.hours||[]).forEach(function(x){rh[x.id]=parseFloat(document.getElementById('rh-'+x.id).value)});
+   r=await api('/api/rate-card',{rates:rr,rules:ru,hours:rh});await refreshState(false);
    say(r.ok?'Rate card saved. It applies to new estimates.':(r.message||'The rate card was not saved.'));break;
   case 'rerun':S.busy=true;render();r=await api('/api/reevaluate',{deal_id:d.id,offer_id:d.raw.offers[d.raw.offers.length-1].offer_id});S.busy=false;delete S.check[d.id];await refreshState(false);say(r.ok?'Estimate re-run against your current calendar.':(r.message||'The estimate could not be re-run.'));break;
   case 'seecal':S.hi={weeks:((d.v&&d.v.capacity_changes)||[]).filter(function(x){return Math.abs(x.before-x.after)>0.05&&monday(x.week)<=d.ask.by}).map(function(x){return x.week}),deal:d.id};S.win=0;go('calendar');break;
