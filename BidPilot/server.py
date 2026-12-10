@@ -29,6 +29,9 @@ import deal_logic
 import price_list
 import rate_card
 import finished_jobs
+import case_study
+import thank_you
+import hashmeta
 import dashboard_ops
 import change_chat
 import commerce
@@ -45,6 +48,7 @@ SAMPLE_BADGE = core.SAMPLE_BADGE
 QUOTE_LIMIT = 16 * 1024
 _quote_lock = threading.Lock()
 _quote_times = []
+_hashmeta_clients = {}
 
 
 OWNER_LINK_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -276,6 +280,25 @@ class Handler(BaseHTTPRequestHandler):
         try:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
+            if path == '/hashmeta/connect' and case_study.enabled():
+                if not self.owner_ok():
+                    return self.forbidden('owner token required')
+                try:
+                    url = self.server.hashmeta_client.start_login()
+                    self.send_response(302)
+                    self.send_header('Location', url)
+                    self.send_header('Cache-Control', 'no-store')
+                    self._owner_cookie_header()
+                    self.end_headers()
+                    return
+                except Exception:
+                    return self.send_html('<h1>Hashmeta connection failed</h1>', 503)
+            if path == '/hashmeta/callback' and case_study.enabled():
+                try:
+                    self.server.hashmeta_client.finish_login(self.query())
+                    return self.send_html('<h1>Hashmeta connected, you can close this tab</h1>')
+                except Exception:
+                    return self.send_html('<h1>Hashmeta connection failed</h1>', 400)
             if path == '/qwenwork/callback':
                 try:
                     self.server.qwenwork_api.finish_login(self.query())
@@ -463,7 +486,39 @@ class Handler(BaseHTTPRequestHandler):
                 result = finished_jobs.mark_finished(self.conn, data)
             except (ValueError, TypeError) as exc:
                 return self.send_json({"ok": False, "message": str(exc)}, 400)
+            try:
+                if case_study.enabled() and data.get('case_study') is True:
+                    case_study.request(self.conn, data['deal_id'], data.get('use_name') is True)
+                if thank_you.enabled() and data.get('thank_you') is True:
+                    thank_you.draft(self.conn, data['deal_id'])
+            except Exception:
+                # The finished job remains saved even if an optional draft fails.
+                pass
             return self.send_json({"ok": True, "finished": result})
+        if path == '/api/case-study/request' and case_study.enabled():
+            try:
+                case_study.request(self.conn, data['deal_id'], data.get('use_name') is True)
+                return self.send_json({'ok': True})
+            except (ValueError, KeyError) as exc:
+                return self.send_json({'ok': False, 'message': str(exc)}, 400)
+        if path == '/api/case-study/retry' and case_study.enabled():
+            case_study.retry(self.conn, data['deal_id'])
+            return self.send_json({'ok': True})
+        if path == '/api/thank-you/draft' and thank_you.enabled():
+            try:
+                thank_you.draft(self.conn, data['deal_id'])
+                return self.send_json({'ok': True})
+            except (ValueError, KeyError) as exc:
+                return self.send_json({'ok': False, 'message': str(exc)}, 400)
+        if path == '/api/thank-you/dismiss' and thank_you.enabled():
+            thank_you.dismiss(self.conn, data['deal_id'])
+            return self.send_json({'ok': True})
+        if path == '/api/thank-you/send' and thank_you.enabled():
+            try:
+                thank_you.send(self.conn, data['deal_id'], data.get('recipient'), data.get('subject'), data.get('body'), self.server.db_path)
+                return self.send_json({'ok': True})
+            except (ValueError, KeyError) as exc:
+                return self.send_json({'ok': False, 'message': str(exc)}, 400)
         if path == "/api/capacity-preview":
             self.conn.execute("BEGIN")
             try:
@@ -2120,6 +2175,16 @@ def state(conn):
                       "queued_clarifications": queued, "needs_information": needs_info,
                       "similar_work": similar_work(conn, deal, versions),
                       "finished": finished_jobs.summary(conn, deal["id"]) if deal_phase == "booked" else None})
+    if case_study.enabled() or thank_you.enabled():
+        for item in deals:
+            if item['finished'] is None:
+                item['finished'] = finished_jobs.summary(conn, item['deal_id'])
+            if case_study.enabled():
+                row = conn.execute('SELECT status,title,page_url,task_url,error,progress FROM case_study_drafts WHERE deal_id=?', (item['deal_id'],)).fetchone()
+                item['case_study'] = dict(row) if row else None
+            if thank_you.enabled():
+                row = conn.execute('SELECT status,recipient,subject,body,error,sent_at FROM thank_you_emails WHERE deal_id=?', (item['deal_id'],)).fetchone()
+                item['thank_you'] = dict(row) if row else None
     inbox = [{"source_id": r["source_id"], "fields": db.uj(r["fields_json"]),
               "received_at": r["received_at"], "claimed": bool(r["deal_id"])}
              for r in conn.execute("SELECT i.*, d.id AS deal_id FROM inbox i LEFT JOIN deals d ON d.source=i.source AND d.source_id=i.source_id ORDER BY i.received_at DESC").fetchall()]
@@ -2131,9 +2196,16 @@ def state(conn):
         item.update(format=project["format"] if project else None,
                     deliverables=project["deliverables"] if project else None,
                     shoot_days=project["shoot_days"] if project else None)
-    return {"badge": SAMPLE_BADGE, "capacity": panel, "deals": deals, "inbox": inbox,
+    result = {"badge": SAMPLE_BADGE, "capacity": panel, "deals": deals, "inbox": inbox,
             "price_list": price_list.items(conn), "rate_card": rate_card.view(conn), "promo_template": price_list.template_settings(conn),
             "portfolio": portfolio_items, "instant_replies": instant_replies.status(conn)}
+    if case_study.enabled():
+        path = conn.execute('PRAGMA database_list').fetchone()[2]
+        client = _hashmeta_clients.get(str(Path(path).resolve())) or hashmeta.Client(path)
+        result['hashmeta'] = {'enabled': True, 'connected': client.connected(), 'connect_url': '/hashmeta/connect', 'reconnect': client.reconnect}
+    if thank_you.enabled():
+        result['thankyou'] = {'enabled': True}
+    return result
 
 
 def _has_table(conn, name):
@@ -3186,6 +3258,9 @@ class StudioServer(ThreadingHTTPServer):
     """One media consumer per serving process. SQLite leases coordinate restarts."""
     def server_close(self):
         self.qwenwork_stop.set()
+        if self.case_study_worker:
+            self.case_study_stop.set()
+            self.case_study_worker.join(timeout=1)
         if self.qwenwork_worker:
             self.qwenwork_worker.join(timeout=20)
         super().server_close()
@@ -3267,6 +3342,14 @@ def make_server(db_path, port=0, public_origin=None, embed_origin=None,
     server.owner_token = (load_owner_token(owner_token_file) if owner_token_file
                           else secrets.token_urlsafe(24))
     server.qwenwork_api = qwenwork_api.Client(qwenwork_client_id, qwenwork_redirect_uri)
+    server.hashmeta_client = hashmeta.Client(db_path)
+    _hashmeta_clients[str(db_path.resolve())] = server.hashmeta_client
+    server.case_study_stop = threading.Event()
+    server.case_study_worker = None
+    if case_study.enabled():
+        server.case_study_worker = threading.Thread(target=case_study.worker,
+            args=(db_path, server.hashmeta_client, server.case_study_stop), name='case-study', daemon=True)
+        server.case_study_worker.start()
     server.qwenwork_stop = threading.Event()
     server.qwenwork_worker = None
     if qwenwork_client_id or server.qwenwork_api.connected():

@@ -132,6 +132,12 @@ def connect(path):
         import inquiry_quote
         conn.executescript(SCHEMA + inquiry_quote.SCHEMA + "".join(module.SCHEMA for module in modules()))
         _ensure_columns(conn)
+        import case_study
+        import thank_you
+        if case_study.enabled():
+            conn.executescript(case_study.SCHEMA)
+        if thank_you.enabled():
+            conn.executescript(thank_you.SCHEMA)
     except Exception:
         conn.close()
         raise

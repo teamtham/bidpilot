@@ -342,7 +342,7 @@ function build(){
  WEEKS=(ST.capacity&&ST.capacity.weeks)||[];
  var byClient={},c=0;JOBS=[];
  ((ST.capacity&&ST.capacity.jobs)||[]).forEach(function(j){var k=j.deal_id;if(!byClient[k]){byClient[k]={id:k,client:j.client,c:(c++%3)+1,h:{},deal:k};JOBS.push(byClient[k])}byClient[k].h[j.week]=(byClient[k].h[j.week]||0)+j.hours});
- ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info'||removed(raw))return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
+ ST.deals.forEach(function(raw){if(raw.is_test||raw.phase==='needs_info'||(removed(raw)&&!(raw.finished&&(ST.hashmeta||ST.thankyou))))return;var d=model(raw);DEALS[d.id]=d;ORDER.push(d.id)});
  if(!S.deal||!DEALS[S.deal]){var first=ORDER.map(function(k){return DEALS[k]}).filter(function(d){return ['review','counter','estimate','nofit'].indexOf(d.phase)>-1})[0]||DEALS[ORDER[0]];S.deal=first?first.id:null}}
 function unquote(t){t=String(t||'').trim();var m;while((m=/^(["'\u201c\u2018])([\s\S]*)(["'\u201d\u2019])\.?$/.exec(t))&&({'"':'"',"'":"'",'\u201c':'\u201d','\u2018':'\u2019'})[m[1]]===m[3]&&m[2].indexOf(m[1])<0&&m[2].indexOf(m[3])<0)t=m[2].trim();return t||null}
 function removed(raw){return raw.phase==='closed'&&(raw.steps||[]).some(function(s){return s.step_key==='release_booking'})}
@@ -774,6 +774,7 @@ function counterView(d){
  h+=step(1,d.opts.length>1?'Choose what to offer':'Check what you’re offering',optionCards(d));
  h+=step(2,'Show them similar work',workRow(d));
  h+=step(3,'Check the message and send',(hasMail(d)?emailBox(d):'<textarea id="draft" aria-label="Message to the client">'+esc(draftText(d))+'</textarea>')+'<div id="checkpanel">'+checks(d)+'</div>','<button class="pencil" data-act="editDraft" aria-label="Edit message" title="Edit message">'+ICON_PENCIL+'</button>');
+ if(d.raw.finished&&(ST.hashmeta||ST.thankyou))h+=finishedStep(d);
  return h+coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>'}
 function offeredCards(d,only){
  var acc=d.v&&d.v.accepted_option&&d.v.accepted_option.terms,ak=acc&&acc.option_id;
@@ -786,17 +787,38 @@ function offeredCards(d,only){
 function linkRow(d){var url=d.v&&d.v.client_url?location.origin+d.v.client_url:'';
  return url?'<code class="plink">'+esc(url)+'</code><div class="row" style="margin-top:0"><button class="btn" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<p class="note">The link was created before links were stored. Reissue it from History if you need it.</p>'}
 function startHours(){var h=((ST.rate_card||{}).hours||[]).filter(function(x){return x.id==='baseline_hours_per_promo_video'})[0];return h?h.value:7}
+function finishOptions(){
+ var h='';
+ if(ST.hashmeta&&ST.hashmeta.enabled){var connected=ST.hashmeta.connected;
+  h+='<div style="margin-top:16px"><label><input id="finish-case" type="checkbox"'+(connected?'':' disabled')+'> <b>Draft a case study for my website</b> <small>New</small></label><p class="note">Hashmeta writes it as a draft on your site. Nothing goes live until you publish it there. Prices and hours are never sent.</p>'+(connected?'':'<a href="/hashmeta/connect">Connect Hashmeta</a>')+'</div>'
+   +'<div id="finish-name-row" hidden><label><input id="finish-name" type="checkbox"> <b>Use their business name</b></label><p class="note">Only if they agreed. Unticked, it says “a neighbourhood coffee roaster”.</p></div>'}
+ if(ST.thankyou&&ST.thankyou.enabled)h+='<div style="margin-top:12px"><label><input id="finish-thanks" type="checkbox"> <b>Draft a thank-you email</b></label></div>';
+ return h}
+function safeExternal(url){return /^https:\/\//i.test(url||'')?esc(url):'#'}
+function finishExtras(d){var h='',c=d.raw.case_study,t=d.raw.thank_you;
+ if(ST.hashmeta&&ST.hashmeta.enabled){
+  if(!c)h+='<p><button class="btn sm" data-act="caseDraft"'+(ST.hashmeta.connected?'':' disabled')+'>Draft a case study</button>'+(ST.hashmeta.connected?'':' <a href="/hashmeta/connect">Connect Hashmeta</a>')+'</p>';
+  else if(c.status==='queued'||c.status==='writing')h+='<div class="stcard wait"><b>Case study: Hashmeta is writing the draft</b><span>'+esc(c.progress||'Waiting to start')+'</span></div>';
+  else if(c.status==='ready')h+='<div class="stcard ok"><b>Case study: draft ready in Hashmeta</b><span>'+esc(c.title)+'<br>Check it, then press Publish in Hashmeta</span><p><a href="'+safeExternal(c.page_url)+'" target="_blank" rel="noopener">Preview the draft</a> · <a href="'+safeExternal(c.task_url)+'" target="_blank" rel="noopener">Open in Hashmeta</a></p></div>';
+  else h+='<div class="stcard" style="background:#fff7e6"><b>Couldn’t reach Hashmeta</b><button class="btn sm" data-act="caseRetry">Try again</button></div>'}
+ if(ST.thankyou&&ST.thankyou.enabled){
+  if(!t||t.status==='dismissed')h+='<p><button class="btn sm" data-act="thanksDraft">Write the thank-you email</button></p>';
+  else if(t.status==='sent')h+='<p>Thank-you email sent to '+esc(t.recipient)+' from your Gmail on '+esc(when(t.sent_at))+'</p>';
+  else if(t.status==='sending')h+='<p>'+(t.error?esc(t.error):'Sending thank-you email…')+'</p>';
+  else h+='<div style="margin-top:16px"><label class="field">To<input id="thanks-to" type="email" value="'+esc(t.recipient||'')+'"></label><label class="field">Subject<input id="thanks-subject" value="'+esc(t.subject)+'"></label><label class="field">Message<textarea id="thanks-body" rows="10">'+esc(t.body)+'</textarea></label>'+(t.error?'<p class="note">'+esc(t.error)+'</p>':'')+'<div class="row"><button class="btn pri" data-act="thanksSend">Send from my Gmail</button><button class="btn" data-act="thanksDismiss">Not now</button></div></div>'}
+ return h}
+document.addEventListener('change',function(e){if(e.target&&e.target.id==='finish-case'){var row=document.getElementById('finish-name-row');if(row)row.hidden=!e.target.checked}});
 function finishedStep(d){
  var f=d.raw&&d.raw.finished;
  if(f){var t='It took '+n1(f.actual_hours)+' h and finished on '+lab(f.end)+'.';
   var body=f.learns?'<p>Added to your past jobs. It took <b>'+n1(f.hours_per_video)+' h a video</b> to edit'+(f.typical_before!=null?', against '+n1(f.typical_before)+' h on your other similar jobs':'')+'. '+(f.similar_jobs>1?'It\u2019s now one of your <b>'+f.similar_jobs+' past jobs like this</b>, and the typical edit is '+n1(f.typical_now)+' h a video.':'It\u2019s your <b>first finished job like this</b>, so similar briefs now plan '+n1(f.typical_now)+' h a video instead of the '+n1(startHours())+' h starting estimate.')+'</p><p class="note">Every similar brief that arrives after '+lab(f.end)+' uses this job automatically, on top of the jobs QwenWork picks. More similar jobs also means a smaller safety margin.</p>'
    :'<p class="note">Saved. This job isn’t a standard promo or reel, so it won’t change automatic estimates.</p>';
-  return step('✓','Finished',  '<p>'+t+'</p>'+body)}
+  return step('✓','Finished',  '<p>'+t+'</p>'+body+finishExtras(d))}
  var today=new Date(),iso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
  return step(2,'Mark it finished','<p class="note">When the job is done, enter the hours it really took. BidPilot adds it to your past jobs, so the next similar brief is estimated from what actually happened.</p>'
   +'<div class="row" style="margin-top:0;align-items:flex-end;gap:12px;flex-wrap:wrap"><label class="field">Hours it took<input id="fin-h" type="number" min="0.5" step="0.5"'+(d.est&&d.est.need?' placeholder="Planned '+n1(d.est.need)+' h"':'')+'></label>'
   +'<label class="field">Finished on<input id="fin-d" type="date" max="'+iso+'" value="'+iso+'"></label>'
-  +'<button class="btn pri" data-act="markFinished"'+(S.busy?' disabled':'')+'>Mark finished</button></div>')}
+  +'<button class="btn pri" data-act="markFinished"'+(S.busy?' disabled':'')+'>Mark finished</button></div>'+finishOptions())}
 function statusCard(kind,title,text,extra){return '<section class="stcard '+kind+'"><b>'+title+'</b><span>'+text+'</span>'+(extra||'')+'</section>'}
 function holdPreview(d){
  var ph=d.v&&d.v.pending_hold;
@@ -815,6 +837,7 @@ function dealView(d){
  if(!d)return '<div class="main"><section class="panel"><h3>No deals yet</h3><p>New Hashmeta inquiries appear here after QwenWork claims them.</p></section></div>';
  if((d.phase==='counter'||d.phase==='review')&&d.v)return counterView(d);
  var h='<div class="main"><div class="head"><div><h1>'+esc(d.client)+'</h1></div></div>'+wantsCard(d),tail=coll('cbrief','Brief',briefHtml(d))+coll('hist','History',histHtml(d))+'</div>';
+ if(d.phase!=='booked'&&d.raw&&d.raw.finished&&(ST.hashmeta||ST.thankyou))h+=finishedStep(d);
  var v=d.v,picked=v&&v.accepted_option&&v.accepted_option.terms;
  if(d.phase==='estimate'){var form=estimateForm(d);return h+whyLine(whyUnpriced(d))+liveEstimatePanel(d)+form+tail}
  if(d.phase==='nofit')return h+(d.est&&d.ask?gaps(d):'')
@@ -1064,7 +1087,12 @@ document.addEventListener('click',async function(e){
   case 'copy':v=location.origin+d.v.client_url;try{navigator.clipboard.writeText(v).then(function(){say('Link copied.')},function(){say('Copy blocked here. Select the link above.')})}catch(x){say('Copy blocked here. Select the link above.')}break;
   case 'page':window.open(d.v.client_url,'_blank','noopener');break;
   case 'markFinished':v=parseFloat(document.getElementById('fin-h').value);if(!(v>0)){say('Enter the hours it took.');break}
-   S.busy=true;r=await api('/api/mark-finished',{deal_id:d.id,actual_hours:v,end:document.getElementById('fin-d').value});S.busy=false;await refreshState(false);say(r.ok?'Marked finished and added to your past jobs.':(r.message||'Not saved.'));break;
+   var fin={deal_id:d.id,actual_hours:v,end:document.getElementById('fin-d').value};if(ST.hashmeta||ST.thankyou){fin.case_study=!!(document.getElementById('finish-case')||{}).checked;fin.use_name=!!(document.getElementById('finish-name')||{}).checked;fin.thank_you=!!(document.getElementById('finish-thanks')||{}).checked}S.busy=true;r=await api('/api/mark-finished',fin);S.busy=false;await refreshState(false);say(r.ok?'Marked finished and added to your past jobs.':(r.message||'Not saved.'));break;
+  case 'caseDraft':r=await api('/api/case-study/request',{deal_id:d.id,use_name:false});await refreshState(false);say(r.ok?'Case study queued.':(r.message||'Could not queue the draft.'));break;
+  case 'caseRetry':r=await api('/api/case-study/retry',{deal_id:d.id});await refreshState(false);say(r.ok?'Case study queued.':(r.message||'Could not retry.'));break;
+  case 'thanksDraft':r=await api('/api/thank-you/draft',{deal_id:d.id});await refreshState(false);break;
+  case 'thanksDismiss':r=await api('/api/thank-you/dismiss',{deal_id:d.id});await refreshState(false);break;
+  case 'thanksSend':S.busy=true;r=await api('/api/thank-you/send',{deal_id:d.id,recipient:document.getElementById('thanks-to').value,subject:document.getElementById('thanks-subject').value,body:document.getElementById('thanks-body').value});S.busy=false;if(r.ok){await refreshState(false);say('Sending thank-you email.')}else say(r.message||'Could not send the email.');break;
   case 'confirmBooking':S.busy=true;r=await api('/api/confirm-booking',{version_id:d.v.version_id});S.busy=false;await refreshState(false);say(r.ok?'Booking confirmed. The hours are set aside on your calendar.'+rerunNote(r):(r.message||'Confirm was refused.'));break;
   case 'rates':go('price-list');break;
   case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');

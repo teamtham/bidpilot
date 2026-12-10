@@ -373,6 +373,49 @@ def _html_body(body, url):
             'color:#222;max-width:560px">' + ''.join(parts) + '</body></html>')
 
 
+def send_message(recipient_address, subject, body, url=None, transport=None):
+    """Send a message using the configured proposal transport."""
+    message = EmailMessage()
+    sender = os.environ['BIDPILOT_MAIL_FROM']
+    message['From'] = email.utils.formataddr((os.environ.get('BIDPILOT_MAIL_NAME', 'Alex Tan Productions'), sender))
+    message['To'] = recipient_address
+    message['Subject'] = subject
+    message['Message-ID'] = email.utils.make_msgid('proposal', domain=sender.rsplit('@', 1)[-1])
+    message.set_content(body)
+    if url is not None:
+        message.add_alternative(_html_body(body, url), subtype='html')
+    if transport:
+        transport(message)
+    elif os.environ.get('BIDPILOT_MAIL_TRANSPORT', 'smtp') == 'gmail_api':
+        _gmail_send(message)
+    else:
+        security = os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls')
+        host, port = os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
+        try:
+            smtp = (smtplib.SMTP_SSL(timeout=30) if security == 'ssl'
+                    else smtplib.SMTP(timeout=30))
+            _connect_ipv4_first(smtp, host, port)
+        except OSError as exc:
+            # Nothing was handed to the mail server, so a retry is safe.
+            raise MailRejected('Could not reach the mail server from this server; nothing was sent') from exc
+        try:
+            if security == 'starttls':
+                smtp.starttls(context=_tls_context())
+            smtp.login(os.environ['BIDPILOT_SMTP_USER'], os.environ['BIDPILOT_SMTP_PASSWORD'])
+            if smtp.send_message(message):
+                raise smtplib.SMTPRecipientsRefused({recipient_address: 'refused'})
+        finally:
+            # A QUIT failure after DATA acceptance must not turn an
+            # accepted message into a retryable failure and duplicate it.
+            try:
+                smtp.quit()
+            except Exception:
+                try:
+                    smtp.close()
+                except Exception:
+                    pass
+
+
 def deliver_once(conn, version_id, retry=False, transport=None):
     conn.execute('BEGIN IMMEDIATE')
     try:
@@ -401,47 +444,9 @@ def deliver_once(conn, version_id, retry=False, transport=None):
     except Exception:
         conn.rollback()
         raise
-    message = EmailMessage()
-    sender = os.environ['BIDPILOT_MAIL_FROM']
-    message['From'] = email.utils.formataddr((os.environ.get('BIDPILOT_MAIL_NAME', 'Alex Tan Productions'), sender))
-    message['To'] = row['recipient']
-    message['Subject'] = row['subject']
-    # A Message-ID on the sender's own domain; "@bidpilot" reads as spam.
-    message['Message-ID'] = email.utils.make_msgid('proposal', domain=sender.rsplit('@', 1)[-1])
-    message.set_content(body)
-    message.add_alternative(_html_body(body, url), subtype='html')
     status, error = 'accepted', None
     try:
-        if transport:
-            transport(message)
-        elif os.environ.get('BIDPILOT_MAIL_TRANSPORT', 'smtp') == 'gmail_api':
-            _gmail_send(message)
-        else:
-            security = os.environ.get('BIDPILOT_SMTP_SECURITY', 'starttls')
-            host, port = os.environ['BIDPILOT_SMTP_HOST'], int(os.environ.get('BIDPILOT_SMTP_PORT', '587'))
-            try:
-                smtp = (smtplib.SMTP_SSL(timeout=30) if security == 'ssl'
-                        else smtplib.SMTP(timeout=30))
-                _connect_ipv4_first(smtp, host, port)
-            except OSError as exc:
-                # Nothing was handed to the mail server, so a retry is safe.
-                raise MailRejected('Could not reach the mail server from this server; nothing was sent') from exc
-            try:
-                if security == 'starttls':
-                    smtp.starttls(context=_tls_context())
-                smtp.login(os.environ['BIDPILOT_SMTP_USER'], os.environ['BIDPILOT_SMTP_PASSWORD'])
-                if smtp.send_message(message):
-                    raise smtplib.SMTPRecipientsRefused({row['recipient']: 'refused'})
-            finally:
-                # A QUIT failure after DATA acceptance must not turn an
-                # accepted message into a retryable failure and duplicate it.
-                try:
-                    smtp.quit()
-                except Exception:
-                    try:
-                        smtp.close()
-                    except Exception:
-                        pass
+        send_message(row['recipient'], row['subject'], body, url, transport)
     except MailRejected as exc:
         status, error = 'failed', str(exc)
     except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused):
