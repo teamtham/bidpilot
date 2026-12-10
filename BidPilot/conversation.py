@@ -430,6 +430,35 @@ def ffmpeg_executable():
         return None
 
 
+def _reuse_reading(c,r,directory,lease):
+    """Demo mode: the same clip bytes read before reuse that reading at once
+    (frames, OCR and speech), instead of decoding the video again."""
+    import instant_replies
+    if not instant_replies.enabled(c): return False
+    prior=c.execute("SELECT r.id,r.result_json FROM reference_runs r JOIN reference_assets a ON a.id=r.asset_id "
+                    "WHERE a.sha256=(SELECT sha256 FROM reference_assets WHERE id=?) AND r.status='done' AND r.id!=? "
+                    "ORDER BY r.created_at DESC LIMIT 1",(r['asset_id'],r['id'])).fetchone()
+    if not prior: return False
+    source=_storage(c)/prior['id']
+    rows=c.execute("SELECT start,end,kind,body,method,uncertainty,frame FROM reference_observations "
+                   "WHERE run_id=? AND kind IN ('frame','ocr','speech') ORDER BY rowid",(prior['id'],)).fetchall()
+    if not rows or any(x['frame'] and not (source/x['frame']).is_file() for x in rows): return False
+    for x in rows:
+        if x['frame']: shutil.copy2(source/x['frame'],directory/x['frame'])
+    try:
+        _begin(c)
+        if not c.execute("SELECT 1 FROM reference_runs WHERE id=? AND status='running' AND lease_until=?",(r['id'],lease)).fetchone():
+            c.rollback(); return True
+        c.execute('DELETE FROM reference_observations WHERE run_id=?',(r['id'],))
+        for x in rows:
+            c.execute('INSERT INTO reference_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)',(uid(),r['id'],x['start'],x['end'],x['kind'],x['body'],x['method'],x['uncertainty'],x['frame'],None,time.time()))
+        c.execute("UPDATE reference_runs SET status='done',result_json=?,lease_until=NULL WHERE id=?",(prior['result_json'],r['id']))
+        c.execute("INSERT OR IGNORE INTO media_notifications(run_id,inquiry_id) VALUES (?,?)",(r['id'],r['inquiry_id'])); c.commit()
+    except Exception:
+        c.rollback(); raise
+    print(f"reference clip {r['id'][:8]}: saved reading reused", flush=True)
+    return True
+
 def process_media_once(db_path):
     """Claim one queued/stale job and decode with AVFoundation. Safe to call from a background worker."""
     import db
@@ -451,6 +480,7 @@ def process_media_once(db_path):
             if not cur.rowcount: c.rollback(); return False
             c.commit(); lease=fresh; return True
         directory=_storage(c)/r['id']; directory.mkdir(mode=0o700,exist_ok=True)
+        if _reuse_reading(c,r,directory,lease): return True
         try:
             env = os.environ.copy()
             ffmpeg = ffmpeg_executable()

@@ -372,6 +372,8 @@ def respond(c, inquiry):
             answer = replayed
             diagnostic('replay', 'instant')  # one log line: a saved answer was used
         else:
+            if replay_key and instant_replies.enabled(c):
+                diagnostic('replay', 'none_saved' if not saved else 'saved_no_fit')
             replayed = None
             answer = live_answer()
         # Repair contract errors with the model, never by dropping or rewriting facts.

@@ -226,6 +226,34 @@ class ReferenceCueMappingTests(unittest.TestCase):
         self.assertIsNone(instant_replies.chat_resolve(c, inquiry, portable, 'run-missing'))
 
 
+class ClipReadingReuseTests(unittest.TestCase):
+    setUp = QuoteChatReplayTests.setUp
+    tearDown = QuoteChatReplayTests.tearDown
+
+    def upload(self):
+        import base64
+        inquiry = conversation.create_inquiry(self.c, {'text': 'hi', 'request_id': 'start'}, provider='gemini')['inquiry_id']
+        return conversation.upload(self.c, inquiry, {'filename': 'clip.mp4', 'mime': 'video/mp4',
+                                                     'data': base64.b64encode(b'same clip bytes').decode()})
+
+    def test_same_clip_reuses_reading_only_in_demo_mode(self):
+        first = self.upload()
+        with self.c:
+            self.c.execute("UPDATE reference_runs SET status='done',result_json=? WHERE id=?",
+                           (json.dumps({'duration': 40.0}), first['analysis_id']))
+            self.c.execute("INSERT INTO reference_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           ('o1', first['analysis_id'], 37.5, 38.0, 'speech', 'Pour it slowly', 'whisper.cpp', 'x', None, None, 0))
+        path = self.c.execute('PRAGMA database_list').fetchone()[2]
+        second = self.upload()
+        instant_replies.set_enabled(self.c, True)
+        self.assertTrue(conversation.process_media_once(path))
+        run = self.c.execute('SELECT status FROM reference_runs WHERE id=?', (second['analysis_id'],)).fetchone()
+        self.assertEqual(run['status'], 'done')
+        obs = self.c.execute('SELECT start,body FROM reference_observations WHERE run_id=?', (second['analysis_id'],)).fetchall()
+        self.assertEqual([tuple(o) for o in obs], [(37.5, 'Pour it slowly')])
+        self.assertTrue(self.c.execute('SELECT 1 FROM media_notifications WHERE run_id=?', (second['analysis_id'],)).fetchone())
+
+
 class ChangeChatAndToggleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
