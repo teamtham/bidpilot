@@ -29,7 +29,10 @@ _UUID = re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 
 def _ensure(c):
-    c.executescript(SCHEMA)
+    # Plain statements, not executescript: that would commit a caller's open transaction.
+    for statement in SCHEMA.split(';'):
+        if statement.strip():
+            c.execute(statement)
 
 
 def enabled(c):
@@ -97,12 +100,15 @@ def find(c, k):
 
 # -- quote chat ---------------------------------------------------------------
 
-def chat_key(turns, media):
+def chat_key(turns, media, new_turn=False):
     """What the client wrote so far (text and marked moments), plus whether this
-    turn answers a reference-clip update."""
+    turn answers a reference-clip update, on its own or together with a new
+    message (a clip that finished reading before the message was answered)."""
     buyer = [[t.get('body', ''), [round(float(r.get('start', 0) or 0), 1) for r in (t.get('references') or [])
                                   if isinstance(r, dict)]]
              for t in turns if t.get('sender') == 'buyer']
+    if media and new_turn:
+        return key('chat', buyer, 'message+media')
     return key('chat', buyer, 'media' if media else 'text')
 
 

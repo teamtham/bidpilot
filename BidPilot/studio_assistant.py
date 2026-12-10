@@ -321,6 +321,14 @@ def respond(c, inquiry):
                   (lease, time.time()+60, inquiry))
         ctx = chat.context(c, {'inquiry_id': inquiry})
         revision = row['revision']
+    new_turn = seq > row['processed_seq']
+    if (media and new_turn and instant_replies.enabled(c)
+            and not instant_replies.find(c, instant_replies.chat_key(ctx['turns'], media, new_turn))
+            and instant_replies.find(c, instant_replies.chat_key(ctx['turns'], None))):
+        # Demo mode: the clip finished reading before this reply, but the
+        # saved run answered the message first and the clip next. Follow
+        # the saved run; the clip gets its own reply straight after.
+        media = None
     def diagnostic(stage, category):
         # Store only bounded categories, never exception detail or model/buyer content.
         with c:
@@ -365,7 +373,7 @@ def respond(c, inquiry):
             return result
         # Instant replies: the same words as an earlier real run get that run's
         # answer straight away. It is checked below exactly like a live answer.
-        replay_key = None if decline else instant_replies.chat_key(ctx['turns'], media)
+        replay_key = None if decline else instant_replies.chat_key(ctx['turns'], media, seq > row['processed_seq'])
         saved = instant_replies.find(c, replay_key) if replay_key else None
         replayed = instant_replies.chat_resolve(c, inquiry, saved, media) if saved else None
         if isinstance(replayed, dict):

@@ -254,6 +254,48 @@ class ClipReadingReuseTests(unittest.TestCase):
         self.assertTrue(self.c.execute('SELECT 1 FROM media_notifications WHERE run_id=?', (second['analysis_id'],)).fetchone())
 
 
+class ClipReadBeforeFirstReplyTests(unittest.TestCase):
+    setUp = QuoteChatReplayTests.setUp
+    tearDown = QuoteChatReplayTests.tearDown
+
+    def chat(self, model, clip_first):
+        import base64
+        c = self.c
+        inquiry = conversation.create_inquiry(c, {'text': QuoteChatReplayTests.FIRST, 'request_id': 'start'},
+                                              provider='gemini')['inquiry_id']
+        up = conversation.upload(c, inquiry, {'filename': 'clip.mp4', 'mime': 'video/mp4',
+                                              'data': base64.b64encode(b'clip').decode()})
+
+        def clip_done():
+            with c:
+                c.execute("UPDATE reference_runs SET status='done',result_json='{}' WHERE id=?", (up['analysis_id'],))
+                c.execute("INSERT INTO media_notifications(run_id,inquiry_id) VALUES (?,?)", (up['analysis_id'], inquiry))
+        with patch.object(studio_assistant, 'generate', model):
+            if clip_first:
+                clip_done()
+            studio_assistant.route(c, inquiry)
+            studio_assistant.respond(c, inquiry)
+            if not clip_first:
+                clip_done()
+            studio_assistant.route(c, inquiry)
+            studio_assistant.respond(c, inquiry)
+        return inquiry
+
+    def test_demo_run_follows_the_saved_order_when_the_clip_finishes_first(self):
+        def model(parts):
+            data = json.loads(parts[0]['text'])
+            return {'reply': 'Lovely! When do you need the finished video?',
+                    'fact_changes': [] if data['media_analysis_id'] else
+                    [{'subject': 'production.video_format', 'value': 'product promo video', 'status': 'confirmed'}]}
+
+        self.chat(model, clip_first=False)            # the recorded run: message, then clip
+        instant_replies.set_enabled(self.c, True)
+        inquiry = self.chat(no_model, clip_first=True)  # the clip is ready before the first reply
+        self.assertTrue(self.c.execute("SELECT 1 FROM inquiry_facts WHERE inquiry_id=? AND subject='production.video_format'",
+                                       (inquiry,)).fetchone())
+        self.assertEqual(self.c.execute("SELECT status FROM media_notifications WHERE inquiry_id=?", (inquiry,)).fetchone()[0], 'done')
+
+
 class ChangeChatAndToggleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
