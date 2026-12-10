@@ -341,6 +341,12 @@ class ChangeChatAndToggleTests(unittest.TestCase):
         self.assertIn("irSwitch", page)
         self.assertIn("Demo mode</button>", page)
 
+    def test_presenter_clip_attach_is_owner_only(self):
+        status, raw = self.post("/inquire", {"text": "hello", "request_id": "pc"}, token=False)
+        token = json.loads(raw)["token"]
+        status, _ = self.post("/i/" + token + "/presenter-clip", {}, token=False)
+        self.assertEqual(status, 404)
+
     def test_client_pages_never_mention_it(self):
         f = self.flow("ir-client")
         self.toggle(True)

@@ -348,6 +348,17 @@ def upload(c,inquiry,data):
     if not isinstance(name,str) or not 1<=len(name)<=200 or mime not in ('video/mp4','video/quicktime','video/x-m4v') or not isinstance(encoded,str) or len(encoded)>MAX_UPLOAD*4//3+8: raise ValueError('invalid_upload')
     try: raw=base64.b64decode(encoded,validate=True)
     except Exception: raise ValueError('invalid_upload')
+    return _store_reference(c,inquiry,name,mime,raw)
+
+def presenter_clip(c,inquiry,path):
+    """Owner-only Ctrl+.: attach the presenter clip straight from the server's
+    own copy, so the browser never uploads the video over the venue's Wi-Fi."""
+    _get(c,inquiry)
+    if not path: raise ValueError('not_found')
+    if c.execute('SELECT 1 FROM reference_assets WHERE inquiry_id=?',(inquiry,)).fetchone(): raise ValueError('already_attached')
+    return _store_reference(c,inquiry,'reference-clip.mp4','video/mp4',Path(path).read_bytes())
+
+def _store_reference(c,inquiry,name,mime,raw):
     if not raw or len(raw)>MAX_UPLOAD: raise ValueError('invalid_upload')
     aid=uid(); root=_storage(c); target=root/(aid+'.video')
     try:
@@ -767,7 +778,7 @@ fileIn.onchange=previewFile;
 document.querySelector('#chipclear').onclick=()=>{fileIn.value='';previewFile()};
 window.addEventListener('pagehide',()=>{if(previewURL)URL.revokeObjectURL(previewURL)});
 document.querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>{ta.value=b.dataset.quick;grow();document.querySelector('#form').requestSubmit()});
-let token='',busy=false,upId='';document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy||resuming)return;let text=ta.value,file=fileIn.files[0];if(!text.trim()&&!file){msg.textContent='Add a message or a video reference.';return}busy=true;document.querySelector('#send').disabled=true;msg.textContent='';if(text.trim())turns.append(bubble('me',text));if(file)turns.append(bubble('me','Reference clip: '+file.name));let t=typing();turns.append(t);scrollEnd();try{if(!token){let r=await fetch('/inquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:file?'':text,attachment_first:!!file,request_id:crypto.randomUUID()})});let x=await r.json();if(!r.ok)throw Error(x.error);token=x.token;saveToken(token);link.href='/i/'+token;document.querySelector('#resumebox').hidden=false;link.textContent='Continue your private inquiry (save this link)'}if(file&&!upId){msg.textContent='Uploading…';let bytes=new Uint8Array(await file.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));let r=await fetch('/i/'+token+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,mime:file.type,data:btoa(s)})});if(!r.ok)throw Error('Upload failed. Use the private link to return and retry.');upId=(await r.json()).asset_id}if(file&&(text.trim()||mark!==null)){msg.textContent='Sending…';let refs=mark!==null?[{asset_id:upId,start:mark,end:mark}]:[];let m=await fetch('/i/'+token+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,references:refs,request_id:crypto.randomUUID()})});if(!m.ok)throw Error('Your clip is saved, but the message did not send. Use the private link to return and send it again.')}location.href='/i/'+token}catch(err){t.remove();busy=false;document.querySelector('#send').disabled=false;msg.textContent=err.message||'Could not start the conversation. Please try again.'}};
+let token='',busy=false,upId='';document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy||resuming)return;let text=ta.value,file=fileIn.files[0];if(!text.trim()&&!file){msg.textContent='Add a message or a video reference.';return}busy=true;document.querySelector('#send').disabled=true;msg.textContent='';if(text.trim())turns.append(bubble('me',text));if(file)turns.append(bubble('me','Reference clip: '+file.name));let t=typing();turns.append(t);scrollEnd();try{if(!token){let r=await fetch('/inquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:file?'':text,attachment_first:!!file,request_id:crypto.randomUUID()})});let x=await r.json();if(!r.ok)throw Error(x.error);token=x.token;saveToken(token);link.href='/i/'+token;document.querySelector('#resumebox').hidden=false;link.textContent='Continue your private inquiry (save this link)'}let pc=window.presenterClip;if(file&&!upId&&pc&&file.name===pc.name&&file.size===pc.size&&file.lastModified===pc.lastModified){let r=await fetch('/i/'+token+'/presenter-clip',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});if(r.ok)upId=(await r.json()).asset_id}if(file&&!upId){msg.textContent='Uploading…';let bytes=new Uint8Array(await file.arrayBuffer()),s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));let r=await fetch('/i/'+token+'/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,mime:file.type,data:btoa(s)})});if(!r.ok)throw Error('Upload failed. Use the private link to return and retry.');upId=(await r.json()).asset_id}if(file&&(text.trim()||mark!==null)){msg.textContent='Sending…';let refs=mark!==null?[{asset_id:upId,start:mark,end:mark}]:[];let m=await fetch('/i/'+token+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,references:refs,request_id:crypto.randomUUID()})});if(!m.ok)throw Error('Your clip is saved, but the message did not send. Use the private link to return and send it again.')}location.href='/i/'+token}catch(err){t.remove();busy=false;document.querySelector('#send').disabled=false;msg.textContent=err.message||'Could not start the conversation. Please try again.'}};
 </script></body></html>''')
 
 def _page():
@@ -854,10 +865,11 @@ def _presenter_script():
             # The studio site forwards Ctrl+. pressed anywhere on its page.
             "window.addEventListener('message',e=>{if(e.source===window.parent&&e.data&&e.data.bidpilot==='presenter-key')go()});"
             "async function go(){const me=++run;"
-            "let clip=false;try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
-            "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});const dt=new DataTransfer();dt.items.add(f);"
-            "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'));clip=true}}catch(err){}"
-            "ta.focus();ta.value='';ta.dataset.base='';if(!await type(P.say,me))return;if(!clip)return;"
+            # The clip downloads while the brief is typed, not before.
+            "let clip=false;const got=fetch('/presenter/clip',{credentials:'same-origin'}).then(async r=>{if(!r.ok||me!==run)return;const b=await r.blob();if(me!==run)return;"
+            "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});window.presenterClip=f;const dt=new DataTransfer();dt.items.add(f);"
+            "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'));clip=true}).catch(()=>{});"
+            "ta.focus();ta.value='';ta.dataset.base='';if(!await type(P.say,me))return;await got;if(me!==run||!clip)return;"
             "const v=document.querySelector('#previewvideo');"
             "if(v.readyState<1)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}));if(me!==run)return;"
             "await new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=P.at});if(me!==run)return;"
@@ -906,7 +918,7 @@ def dispatch_get(h,path):
 
 def dispatch_post(h,path):
     import studio_assistant
-    match=re.fullmatch(r'/i/([A-Za-z0-9_-]+)/(messages|upload|remove|retry|submit)',path)
+    match=re.fullmatch(r'/i/([A-Za-z0-9_-]+)/(messages|upload|remove|retry|submit|presenter-clip)',path)
     if path!='/inquire' and not match: return False
     try:
         length=int(h.headers.get('Content-Length','0'))
@@ -921,6 +933,10 @@ def dispatch_post(h,path):
             action=match.group(2)
             if action=='messages': result=add_message(h.conn,row['id'],data)
             elif action=='upload': result=upload(h.conn,row['id'],data)
+            elif action=='presenter-clip':
+                if not (getattr(h,'presenter_ok',None) and h.presenter_ok()): h.not_found(); return True
+                import server
+                result=presenter_clip(h.conn,row['id'],server.presenter_clip_path())
             elif action=='remove': result=remove_reference(h.conn,row['id'],data)
             elif action=='submit':
                 if send_missing(context(h.conn,{'inquiry_id':row['id']})): raise ValueError('brief_incomplete')
