@@ -211,3 +211,146 @@ def reset_sample(conn, data):
     except Exception:
         conn.rollback()
         raise
+
+
+# Tables never touched by remove_deals: studio settings, engine data and the
+# saved Demo mode replies are not tied to one deal.
+_KEEP_TABLES = ('instant_replies', 'instant_reply_settings')
+_KEY_SETS = {'deal_id': 'deals', 'offer_id': 'offers', 'version_id': 'versions',
+             'reservation_id': 'reservations', 'evaluation_id': 'evaluations',
+             'inquiry_id': 'inquiries', 'base_version_id': 'versions'}
+
+
+def _ids(conn, sql, params):
+    return {r[0] for r in conn.execute(sql, params) if r[0] is not None}
+
+
+def _in(values):
+    values = sorted(values)
+    return ','.join('?' for _ in values), values
+
+
+def remove_deals(conn, data):
+    """Delete the named deals and every record tied to them, in one transaction.
+
+    data: {"deal_ids": [...], "confirm": "REMOVE DEALS"}. Deals not named are
+    untouched. Studio settings, past projects, calendar blocks and Demo mode's
+    saved replies stay. Uploaded media files stay on disk.
+    """
+    if not isinstance(data, dict) or data.get('confirm') != 'REMOVE DEALS':
+        raise ValueError('confirmation_required')
+    deal_ids = data.get('deal_ids')
+    if (not isinstance(deal_ids, list) or not deal_ids
+            or any(not isinstance(d, str) or not d for d in deal_ids)):
+        raise ValueError('deal_ids_required')
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        ph, vals = _in(set(deal_ids))
+        found = _ids(conn, f'SELECT id FROM deals WHERE id IN ({ph})', vals)
+        missing = sorted(set(deal_ids) - found)
+        if missing:
+            raise ValueError('unknown_deal_ids: ' + ','.join(missing))
+        sets = {'deals': found}
+
+        def collect(name, sql_tpl, source):
+            p, v = _in(sets[source])
+            sets[name] = sets.get(name, set()) | (_ids(conn, sql_tpl.format(p), v) if v else set())
+
+        collect('offers', 'SELECT id FROM offers WHERE deal_id IN ({})', 'deals')
+        collect('versions', 'SELECT id FROM proposal_versions WHERE deal_id IN ({})', 'deals')
+        collect('reservations', 'SELECT id FROM reservations WHERE deal_id IN ({})', 'deals')
+        collect('evaluations', 'SELECT id FROM evaluations WHERE offer_id IN ({})', 'offers')
+        collect('inquiries', 'SELECT id FROM inquiries WHERE deal_id IN ({})', 'deals')
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        if 'offer_briefs' in tables:
+            collect('inquiries', 'SELECT inquiry_id FROM offer_briefs WHERE offer_id IN ({})', 'offers')
+        collect('orders', 'SELECT id FROM change_orders WHERE deal_id IN ({})', 'deals')
+        collect('requests', 'SELECT request_id FROM messages WHERE deal_id IN ({})', 'deals')
+        collect('assets', 'SELECT id FROM reference_assets WHERE inquiry_id IN ({})', 'inquiries')
+        collect('runs', 'SELECT id FROM reference_runs WHERE asset_id IN ({})', 'assets')
+        collect('sessions', 'SELECT session_id FROM qwenwork_sessions WHERE inquiry_id IN ({})', 'inquiries')
+        collect('sessions', 'SELECT session_id FROM qwenwork_sessions WHERE version_id IN ({})', 'versions')
+        collect('closeouts', 'SELECT id FROM closeouts WHERE deal_id IN ({})', 'deals')
+        active = 0
+        if sets['reservations']:
+            p, v = _in(sets['reservations'])
+            active = conn.execute(f"SELECT COUNT(*) FROM reservations WHERE id IN ({p}) AND status='active'",
+                                  v).fetchone()[0]
+        # Rows keyed by something other than the common id columns.
+        special = {'reference_observations': ('run_id', 'runs'), 'reference_runs': ('id', 'runs'),
+                   'options': ('evaluation_id', 'evaluations'), 'evaluations': ('id', 'evaluations'),
+                   'commerce_reference_requests': ('request_id', 'requests'),
+                   'priced_request_orders': ('order_id', 'orders'),
+                   'task_actuals': ('closeout_id', 'closeouts'),
+                   'inquiries': ('id', 'inquiries'), 'reservations': ('id', 'reservations'),
+                   'proposal_versions': ('id', 'versions'), 'offers': ('id', 'offers'),
+                   'reference_assets': ('id', 'assets')}
+        counts = {}
+        for table in tables:
+            if table in _KEEP_TABLES or table.startswith('seed_') or table in ('deals', 'sqlite_sequence'):
+                continue
+            cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')]
+            clauses, params = [], []
+            for col, name in list(_KEY_SETS.items()) + ([special[table]] if table in special else []):
+                if col in cols and sets.get(name):
+                    p, v = _in(sets[name])
+                    clauses.append(f'"{col}" IN ({p})')
+                    params += v
+            if 'session_id' in cols and sets.get('sessions'):
+                p, v = _in(sets['sessions'])
+                clauses.append(f'session_id IN ({p})')
+                params += v
+            if clauses:
+                n = conn.execute(f'DELETE FROM "{table}" WHERE ' + ' OR '.join(clauses), params).rowcount
+                if n:
+                    counts[table] = n
+        # Inbox rows and quote receipts point at a deal only by source id.
+        sources = [tuple(r) for r in conn.execute(f'SELECT source, source_id FROM deals WHERE id IN ({ph})', vals)]
+        for source, source_id in sources:
+            n = conn.execute('DELETE FROM inbox WHERE source=? AND source_id=?', (source, source_id)).rowcount
+            if n:
+                counts['inbox'] = counts.get('inbox', 0) + n
+        source_ids = {s for _, s in sources}
+        for row in conn.execute("SELECT request_id,result_json FROM mcp_operations WHERE tool IN ('quote','save_draft')").fetchall():
+            try:
+                receipt = db.uj(row['result_json'])
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(receipt, dict):
+                continue
+            draft = receipt.get('draft_version') if isinstance(receipt.get('draft_version'), dict) else {}
+            if receipt.get('source_id') in source_ids or draft.get('deal_id') in found:
+                conn.execute('DELETE FROM mcp_operations WHERE request_id=?', (row['request_id'],))
+                counts['mcp_operations'] = counts.get('mcp_operations', 0) + 1
+        counts['deals'] = conn.execute(f'DELETE FROM deals WHERE id IN ({ph})', vals).rowcount
+        if active:
+            revision = cap.ledger_revision(conn) + 1
+            weeks = cap.ledger(conn)
+            snapshot = {'revision': revision, 'reason': 'deals_removed',
+                        'weeks': [{'week': w, **values} for w, values in sorted(weeks.items())]}
+            conn.execute('INSERT INTO capacity_revisions (revision,seed_hash,snapshot_json,created_at) VALUES (?,?,?,?)',
+                         (revision, core.seed_hash(core.seed_data()), db.j(snapshot), db.now()))
+        conn.commit()
+        return {'counts': counts}
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def backup_bytes(conn):
+    """A consistent copy of the whole database, as bytes."""
+    import os
+    import sqlite3
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix='.db')
+    os.close(fd)
+    try:
+        dest = sqlite3.connect(path)
+        try:
+            conn.backup(dest)
+        finally:
+            dest.close()
+        with open(path, 'rb') as fh:
+            return fh.read()
+    finally:
+        os.unlink(path)
