@@ -70,6 +70,32 @@ class PresenterSeedTests(unittest.TestCase):
         mine = next(d for d in state['deals'] if d['deal_id'] == result['deal_id'])
         print('phase', mine['phase'], mine['phase_label'])
 
+    def test_uses_the_real_runs_proposal_when_demo_mode_did_not_save_it(self):
+        self.save_run()
+        with patch('studio_assistant.generate', tir.no_model):
+            presenter_seed.seed(self.c, self.path, server.presenter_clip_path())
+            with self.c:  # e.g. the page arrived after Approve and send, so it was never saved
+                self.c.execute("DELETE FROM instant_replies WHERE kind='compose'")
+            self.assertIn("QwenWork's proposal", presenter_seed.missing_saved(self.c))
+            result = presenter_seed.seed(self.c, self.path, server.presenter_clip_path())
+        page = self.c.execute('SELECT page_json FROM proposal_versions WHERE deal_id=? ORDER BY version_no DESC',
+                              (result['deal_id'],)).fetchone()['page_json']
+        self.assertIn('Your cafe launch', page)
+
+    def test_follows_a_run_that_answered_the_message_and_clip_together(self):
+        self.save_run()
+        text, at = presenter_seed._brief_text(), round(chat.presenter_moment(), 1)
+        turns = [{'sender': 'buyer', 'body': text, 'references': [{'start': at}]}]
+        combined = json.loads(self.c.execute('SELECT answer_json FROM instant_replies WHERE key=?',
+                                             (instant_replies.chat_key(turns, None),)).fetchone()[0])
+        with self.c:
+            self.c.execute("DELETE FROM instant_replies WHERE kind='chat'")
+        instant_replies.save(self.c, 'chat', instant_replies.chat_key(turns, 'media', True), combined)
+        self.assertEqual(presenter_seed.missing_saved(self.c), [])
+        with patch('studio_assistant.generate', tir.no_model):
+            result = presenter_seed.seed(self.c, self.path, server.presenter_clip_path())
+        self.assertTrue(result['deal_id'])
+
 
 if __name__ == '__main__':
     unittest.main()

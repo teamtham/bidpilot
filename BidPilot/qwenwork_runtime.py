@@ -531,7 +531,8 @@ def tick(client, c):
                               (response['turn_id'], time.time() + 1, row['key']))
                 return
             raise
-        if row['kind'] != 'chat' and not (outcome and (outcome.get('blocked') or outcome.get('stale'))):
+        # A page that arrived after the proposal was sent is still QwenWork's real answer: keep it.
+        if row['kind'] != 'chat' and not (outcome and outcome.get('blocked')):
             instant_replies.save(c, row['kind'], instant_replies.qwenwork_key(c, row), answer)
         _finish(c, row, payload, answer, outcome)
     except (ValueError, KeyError, TypeError, OSError) as exc:

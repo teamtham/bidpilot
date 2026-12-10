@@ -955,7 +955,7 @@ function render(){
  if(fid){var nf=document.getElementById(fid);if(nf){try{nf.focus({preventScroll:true});if(fs!=null)nf.setSelectionRange(fs,fe)}catch(x){}}}
  var cd=rl&&rl.querySelector('.card-deal[aria-current]');if(cd&&S.revealRail){cd.scrollIntoView({block:'nearest'});S.revealRail=false}}
 function topPane(){var m=document.querySelector('.shell.split>.main');if(m)m.scrollTop=0;else window.scrollTo(0,0)}
-function say(t){S.toast=t;render();clearTimeout(say.t);say.t=setTimeout(function(){S.toast='';render()},3600)}
+function say(t){S.toast=t;render();clearTimeout(say.t);say.t=setTimeout(function(){S.toast='';render()},Math.max(3600,String(t).length*70))}
 function go(h){if(location.hash==='#'+h)parse();else location.hash=h}
 function parse(){var h=location.hash.slice(1);
  if(h==='price-list'){S.tab='tools';S.sub='rates'}
