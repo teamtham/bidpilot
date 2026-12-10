@@ -431,6 +431,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': True, **result}, 202)
         if estimating.dispatch_post(self, path, data):
             return
+        if path == '/api/seed-orchard-booked':
+            import orchard_seed
+            try:
+                result = orchard_seed.seed(self.conn)
+            except ValueError as exc:
+                self.conn.rollback()
+                return self.send_json({'ok': False, 'message': str(exc)}, 400)
+            return self.send_json({'ok': True, **result})
         if path == '/api/seed-presenter-deal':
             import presenter_seed
             try:

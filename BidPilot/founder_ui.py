@@ -785,10 +785,11 @@ function offeredCards(d,only){
   +o.desc.split(', ').map(function(t){return '<span class="opt-pt"><span aria-hidden="true">•</span><span>'+esc(t)+'</span></span>'}).join('')+'</div>'}).join('')+'</div>'}
 function linkRow(d){var url=d.v&&d.v.client_url?location.origin+d.v.client_url:'';
  return url?'<code class="plink">'+esc(url)+'</code><div class="row" style="margin-top:0"><button class="btn" data-act="page">Go to page</button><button class="btn" data-act="copy">Copy link</button></div>':'<p class="note">The link was created before links were stored. Reissue it from History if you need it.</p>'}
+function startHours(){var h=((ST.rate_card||{}).hours||[]).filter(function(x){return x.id==='baseline_hours_per_promo_video'})[0];return h?h.value:7}
 function finishedStep(d){
  var f=d.raw&&d.raw.finished;
  if(f){var t='It took '+n1(f.actual_hours)+' h and finished on '+lab(f.end)+'.';
-  var body=f.learns?'<p>Added to your past jobs. It took <b>'+n1(f.hours_per_video)+' h a video</b> to edit'+(f.typical_before!=null?', against '+n1(f.typical_before)+' h on your other similar jobs':'')+'. It\u2019s now one of your <b>'+f.similar_jobs+' past jobs like this</b>, and the typical edit is '+n1(f.typical_now)+' h a video.</p><p class="note">Every similar brief that arrives after '+lab(f.end)+' uses this job automatically, on top of the jobs QwenWork picks. More similar jobs also means a smaller safety margin.</p>'
+  var body=f.learns?'<p>Added to your past jobs. It took <b>'+n1(f.hours_per_video)+' h a video</b> to edit'+(f.typical_before!=null?', against '+n1(f.typical_before)+' h on your other similar jobs':'')+'. '+(f.similar_jobs>1?'It\u2019s now one of your <b>'+f.similar_jobs+' past jobs like this</b>, and the typical edit is '+n1(f.typical_now)+' h a video.':'It\u2019s your <b>first finished job like this</b>, so similar briefs now plan '+n1(f.typical_now)+' h a video instead of the '+n1(startHours())+' h starting estimate.')+'</p><p class="note">Every similar brief that arrives after '+lab(f.end)+' uses this job automatically, on top of the jobs QwenWork picks. More similar jobs also means a smaller safety margin.</p>'
    :'<p class="note">Saved. This job isn’t a standard promo or reel, so it won’t change automatic estimates.</p>';
   return step('✓','Finished',  '<p>'+t+'</p>'+body)}
  var today=new Date(),iso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
@@ -899,7 +900,7 @@ function toolsView(){
  if(S.sub==='log')return logView();
  if(S.sub==='remove')return removeView();
  var G=[['Your work',[['portfolio','grid','Portfolio library','The work you show clients. Filter by format, see what buyers can view.','Restyled'],['rates','tag','Production estimates','Your rate card, starting hours and pricing rules. Every brief is priced from them.','Restyled']]],
-  ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged'],['seedmei','doc','Add Juniper Cafe deal','Mei Lim\'s brief from your last full Ctrl+. run, priced today and ready for review.','New']]],
+  ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged'],['seedmei','doc','Add Juniper Cafe deal','Mei Lim\'s brief from your last full Ctrl+. run, priced today and ready for review.','New'],['seedorchard','doc','Add Orchard Fitness booked job','A booked job from late November, ready for you to mark finished and show BidPilot learning from it.','New']]],
   ['System',[['log','list','Run log','Every agent step with the latest first, for when you need the detail.','New'],['remove','list','Remove deals','Pick any deals and delete them for good, several at once.','New']]]];
  return '<div class="main"><div class="head"><div><h1>Studio tools</h1><p class="meta">Everything that is not a deal or the calendar.</p></div></div>'+G.map(function(g){return '<section class="tgroup"><h2>'+g[0]+'</h2><div class="tgrid">'+g[1].map(function(t){return '<button class="tool" data-act="tool" data-tool="'+t[0]+'"><span class="ico">'+IC[t[1]]+'</span><b>'+t[2]+'</b><span class="ds">'+t[3]+'</span><span class="ft"><span class="chip'+(t[4]==='Unchanged'?'':' info')+'">'+t[4]+'</span><span class="go">Open ›</span></span></button>'}).join('')+'</div></section>'}).join('')+'</div>'}
 function removeView(){
@@ -1067,6 +1068,8 @@ document.addEventListener('click',async function(e){
   case 'confirmBooking':S.busy=true;r=await api('/api/confirm-booking',{version_id:d.v.version_id});S.busy=false;await refreshState(false);say(r.ok?'Booking confirmed. The hours are set aside on your calendar.'+rerunNote(r):(r.message||'Confirm was refused.'));break;
   case 'rates':go('price-list');break;
   case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');
+   else if(v==='seedorchard'){if(S.busy)break;S.busy=true;say('Adding the Orchard Fitness job…');r=await api('/api/seed-orchard-booked',{});S.busy=false;
+    if(r.ok){await refreshState(false);go('deal-'+r.deal_id);say('Orchard Fitness is booked and ready to mark finished.')}else say('Not added. '+(r.message||r.error||''))}
    else if(v==='seedmei'){if(S.busy)break;S.busy=true;say('Adding the Juniper Cafe deal…');r=await api('/api/seed-presenter-deal',{});S.busy=false;
     if(r.ok){await refreshState(false);go('deal-'+r.deal_id);say('Juniper Cafe is ready for review.')}else say('Not added. '+(r.message||r.error||''))}break;
   case 'pf':S.pf=b.dataset.f;render();break;
