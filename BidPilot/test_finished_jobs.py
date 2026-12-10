@@ -44,6 +44,11 @@ class MarkFinished(unittest.TestCase):
         same_day = estimating.evaluate(self.conn, brief("2026-12-09"), core.seed_data())["estimate"]
         self.assertEqual(same_day["buffer_pct"], before["buffer_pct"])
 
+    def test_portfolio_page_lists_the_finished_job(self):
+        import portfolio
+        finished_jobs.mark_finished(self.conn, {"deal_id": self.deal, "actual_hours": 25, "end": "2026-12-09"})
+        self.assertIn("Kopi Lane Roasters", portfolio.library_page(self.conn))
+
     def test_rejects_bad_input_and_repeats(self):
         for bad in ({"deal_id": self.deal, "actual_hours": 0}, {"deal_id": self.deal, "actual_hours": "x"},
                     {"deal_id": self.deal, "actual_hours": 5, "end": "2999-01-01"}, {"deal_id": "nope", "actual_hours": 5}):

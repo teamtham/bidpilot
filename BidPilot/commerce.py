@@ -721,7 +721,9 @@ def get_history(conn):
             total += order['price_sgd']
         if not valid:
             continue
-        item.update(project_id='closeout:' + row['id'], actual_hours=actuals['actual_hours'], price_sgd=total, end=actuals['end'])
+        deal = conn.execute('SELECT client FROM deals WHERE id=?', (row['deal_id'],)).fetchone()
+        item.update(project_id='closeout:' + row['id'], client=(deal['client'] if deal else '') or 'Finished job',
+                    actual_hours=actuals['actual_hours'], price_sgd=total, end=actuals['end'])
         result.append(item)
     return result
 
