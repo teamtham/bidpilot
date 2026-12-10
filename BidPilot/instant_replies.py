@@ -35,7 +35,16 @@ def _ensure(c):
             c.execute(statement)
 
 
+import contextvars
+
+# Set while the owner's "Add Juniper Cafe deal" tool replays the saved run,
+# so saved answers are used even when the Demo mode switch is off.
+FORCED = contextvars.ContextVar('instant_replies_forced', default=False)
+
+
 def enabled(c):
+    if FORCED.get():
+        return True
     try:
         _ensure(c)
         row = c.execute('SELECT enabled FROM instant_reply_settings WHERE id=1').fetchone()

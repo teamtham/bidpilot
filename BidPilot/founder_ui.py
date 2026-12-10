@@ -887,7 +887,7 @@ function toolsView(){
  if(S.sub==='log')return logView();
  if(S.sub==='remove')return removeView();
  var G=[['Your work',[['portfolio','grid','Portfolio library','The work you show clients. Filter by format, see what buyers can view.','Restyled'],['rates','tag','Production estimates','Your price list: hours and price for each kind of work. Custom jobs are built from it.','Restyled']]],
-  ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged']]],
+  ['Clients',[['proposals','doc','Proposals and amendments','Every proposal sent, what the client picked, and change requests.','Unchanged'],['inquiry','chat','Buyer inquiry','The client chat and brief card, as clients see it.','Unchanged'],['seedmei','doc','Add Juniper Cafe deal','Mei Lim\'s brief from your last full Ctrl+. run, priced today and ready for review.','New']]],
   ['System',[['log','list','Run log','Every agent step with the latest first, for when you need the detail.','New'],['remove','list','Remove deals','Pick any deals and delete them for good, several at once.','New']]]];
  return '<div class="main"><div class="head"><div><h1>Studio tools</h1><p class="meta">Everything that is not a deal or the calendar.</p></div></div>'+G.map(function(g){return '<section class="tgroup"><h2>'+g[0]+'</h2><div class="tgrid">'+g[1].map(function(t){return '<button class="tool" data-act="tool" data-tool="'+t[0]+'"><span class="ico">'+IC[t[1]]+'</span><b>'+t[2]+'</b><span class="ds">'+t[3]+'</span><span class="ft"><span class="chip'+(t[4]==='Unchanged'?'':' info')+'">'+t[4]+'</span><span class="go">Open ›</span></span></button>'}).join('')+'</div></section>'}).join('')+'</div>'}
 function removeView(){
@@ -1052,7 +1052,9 @@ document.addEventListener('click',async function(e){
   case 'page':window.open(d.v.client_url,'_blank','noopener');break;
   case 'confirmBooking':S.busy=true;r=await api('/api/confirm-booking',{version_id:d.v.version_id});S.busy=false;await refreshState(false);say(r.ok?'Booking confirmed. The hours are set aside on your calendar.'+rerunNote(r):(r.message||'Confirm was refused.'));break;
   case 'rates':go('price-list');break;
-  case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');break;
+  case 'tool':v=b.dataset.tool;if(v==='rates')go('price-list');else if(v==='portfolio')go('portfolio-library');else if(v==='demo')go('demo-tools');else if(v==='log')go('run-log');else if(v==='remove')go('remove-deals');else if(v==='proposals')location.href='/commerce';else if(v==='inquiry')window.open('/inquire','_blank','noopener');
+   else if(v==='seedmei'){if(S.busy)break;S.busy=true;say('Adding the Juniper Cafe deal…');r=await api('/api/seed-presenter-deal',{});S.busy=false;
+    if(r.ok){await refreshState(false);go('deal-'+r.deal_id);say('Juniper Cafe is ready for review.')}else say('Not added. '+(r.message||r.error||''))}break;
   case 'pf':S.pf=b.dataset.f;render();break;
   case 'addWork':location.href='/portfolio';break;
   case 'play':window.open('/portfolio/media/'+encodeURIComponent(b.dataset.id),'_blank','noopener');break;

@@ -429,6 +429,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': True, **result}, 202)
         if estimating.dispatch_post(self, path, data):
             return
+        if path == '/api/seed-presenter-deal':
+            import presenter_seed
+            try:
+                result = presenter_seed.seed(self.conn, self.server.db_path, presenter_clip_path())
+            except ValueError as exc:
+                return self.send_json({'ok': False, 'message': str(exc)}, 400)
+            return self.send_json({'ok': True, **result})
         if path == '/api/instant-replies':
             if not isinstance(data.get('on'), bool):
                 return self.send_json({'ok': False, 'error': 'on must be true or false'}, 400)
