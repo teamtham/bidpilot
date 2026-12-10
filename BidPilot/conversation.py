@@ -818,7 +818,10 @@ def _presenter_script():
             "const pause=ms=>new Promise(r=>setTimeout(r,ms));"
             "async function type(text,me){let i=0;while(i<text.length){if(me!==run)return false;i=Math.min(text.length,i+2+Math.floor(Math.random()*3));"
             "ta.value=ta.dataset.base+text.slice(0,i);grow();ta.scrollTop=ta.scrollHeight;await pause(14+Math.random()*22)}return true}"
-            "document.addEventListener('keydown',async e=>{if(!(e.ctrlKey&&(e.key==='.'||e.code==='Period')))return;e.preventDefault();const me=++run;"
+            "document.addEventListener('keydown',e=>{if(!(e.ctrlKey&&(e.key==='.'||e.code==='Period')))return;e.preventDefault();go()});"
+            # The studio site forwards Ctrl+. pressed anywhere on its page.
+            "window.addEventListener('message',e=>{if(e.source===window.parent&&e.data&&e.data.bidpilot==='presenter-key')go()});"
+            "async function go(){const me=++run;"
             "let clip=false;try{const r=await fetch('/presenter/clip',{credentials:'same-origin'});if(r.ok&&me===run){const b=await r.blob();"
             "const f=new File([b],'reference-clip.mp4',{type:'video/mp4'});const dt=new DataTransfer();dt.items.add(f);"
             "fileIn.files=dt.files;fileIn.dispatchEvent(new Event('change'));clip=true}}catch(err){}"
@@ -827,7 +830,7 @@ def _presenter_script():
             "if(v.readyState<1)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}));if(me!==run)return;"
             "await new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=P.at});if(me!==run)return;"
             "ta.value=ta.value+'\\n\\n';document.querySelector('#markbtn').click();"
-            "ta.value=ta.value.replace(/\\n\\n \\[Reference/,'\\n\\n[Reference');ta.dataset.base=ta.value+' ';await type(P.note,me);ta.focus()})})();</script>")
+            "ta.value=ta.value.replace(/\\n\\n \\[Reference/,'\\n\\n[Reference');ta.dataset.base=ta.value+' ';await type(P.note,me);ta.focus()}})();</script>")
 
 def dispatch_get(h,path):
     if path=='/inquire':
